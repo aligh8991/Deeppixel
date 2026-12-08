@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>God Sim RTS</title>
-    <link rel="stylesheet" href="style.css?v=15">
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -37,7 +37,11 @@
 
     <div id="kingdom-panel" style="display: none;">
         <div class="kp-header"><span id="kp-name">Kingdom</span><button id="kp-close">&times;</button></div>
-        <div class="kp-stats"><div id="kp-pop">Pop: 0/0</div><div id="kp-res">🪵 0 | 🪨 0</div></div>
+        <div class="kp-stats">
+            <div id="kp-pop">Population: 0/0</div>
+            <div id="kp-res">🪵 Wood: 0 | 🪨 Stone: 0</div>
+            <div id="kp-build" style="color: #888; font-size: 11px; margin-top: 5px;">Idle</div>
+        </div>
     </div>
 
     <div id="bottom-ui" style="display: none;">
@@ -51,11 +55,11 @@
         </div>
     </div>
 
-    <script src="config.js?v=15"></script>
-    <script src="noise.js?v=15"></script>
-    <script src="pathfinding.js?v=15"></script>
-    <script src="kingdom.js?v=15"></script>
-    <script src="unit.js?v=15"></script>
-    <script src="main.js?v=15"></script>
+    <script src="config.js?v=16"></script>
+    <script src="noise.js?v=16"></script>
+    <script src="pathfinding.js?v=16"></script>
+    <script src="kingdom.js?v=16"></script>
+    <script src="unit.js?v=16"></script>
+    <script src="main.js?v=16"></script>
 </body>
 </html>
