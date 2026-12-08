@@ -53,11 +53,12 @@ class Unit {
                 break;
         }
 
-        this.renderX += (this.x - this.renderX) * 0.3;
-        this.renderY += (this.y - this.renderY) * 0.3;
+        // Smooth camera-following visual position
+        this.renderX += (this.x - this.renderX) * 0.2;
+        this.renderY += (this.y - this.renderY) * 0.2;
 
         if (this.isMoving) {
-            this.walkCycle += dt * 0.3; 
+            this.walkCycle += dt * 0.4; 
         } else {
             this.walkCycle = 0;
         }
@@ -98,7 +99,8 @@ class Unit {
         if (this.path.length === 0) return true;
         this.isMoving = true;
         
-        const speed = 0.02; 
+        // Increased speed so they don't look frozen
+        const speed = 0.05; 
         const distanceToMove = speed * dt;
 
         const nextStep = this.path[0];
@@ -121,13 +123,15 @@ class Unit {
         const sprite = this.kingdom.unitSprites[this.gender];
         if (!sprite) return;
         
-        let bob = Math.sin(this.walkCycle * Math.PI) * 0.1;
+        // The walking animation (bobbing up and down)
+        let bob = Math.sin(this.walkCycle * Math.PI) * 0.15;
         
         ctx.save();
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        ctx.drawImage(sprite, -0.6, -1.2, 1.2, 1.2);
+        // DRAW SPRITE LARGER: Scale it up to 1.8x1.8 tiles so details are visible
+        ctx.drawImage(sprite, -0.9, -1.5, 1.8, 1.8);
         
         ctx.restore();
     }
