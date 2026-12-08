@@ -8,7 +8,8 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-const camera = { x: 0, y: 0, zoom: 2, speed: 8, minZoom: 0.5, maxZoom: 15 };
+// Start zoomed in more for portrait phones
+const camera = { x: 0, y: 0, zoom: 3, speed: 8, minZoom: 1, maxZoom: 15 };
 const keys = {};
 
 // Desktop Controls
@@ -23,11 +24,13 @@ window.addEventListener('wheel', e => {
 
 // Mobile Controls
 let touchState = { isDragging: false, lastX: 0, lastY: 0, initialPinchDistance: 0, initialZoom: 1 };
+
 function getPinchDistance(touches) {
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
 }
+
 canvas.addEventListener('touchstart', e => {
     if (!gameState.isRunning) return;
     if (e.touches.length === 1) {
@@ -44,14 +47,18 @@ canvas.addEventListener('touchstart', e => {
 canvas.addEventListener('touchmove', e => {
     if (!gameState.isRunning) return;
     e.preventDefault();
+
     if (e.touches.length === 1 && touchState.isDragging) {
-        camera.x += (e.touches[0].clientX - touchState.lastX) / camera.zoom;
-        camera.y += (e.touches[0].clientY - touchState.lastY) / camera.zoom;
-        touchState.lastX = e.touches[0].clientX;
-        touchState.lastY = e.touches[0].clientY;
+        const touchX = e.touches[0].clientX;
+        const touchY = e.touches[0].clientY;
+        camera.x += (touchX - touchState.lastX) / camera.zoom;
+        camera.y += (touchY - touchState.lastY) / camera.zoom;
+        touchState.lastX = touchX;
+        touchState.lastY = touchY;
     } else if (e.touches.length === 2) {
         const currentDistance = getPinchDistance(e.touches);
-        camera.zoom = Math.max(camera.minZoom, Math.min(touchState.initialZoom * (currentDistance / touchState.initialPinchDistance), camera.maxZoom));
+        const zoomFactor = currentDistance / touchState.initialPinchDistance;
+        camera.zoom = Math.max(camera.minZoom, Math.min(touchState.initialZoom * zoomFactor, camera.maxZoom));
     }
 }, { passive: false });
 
@@ -94,8 +101,7 @@ function generateMap(size, type) {
         }
     }
 
-    // --- OFFSCREEN CANVAS OPTIMIZATION ---
-    // Render the map once to an offscreen canvas
+    // Offscreen Canvas (The Map Image)
     gameState.offscreenCanvas = document.createElement('canvas');
     gameState.offscreenCanvas.width = size;
     gameState.offscreenCanvas.height = size;
@@ -109,40 +115,58 @@ function generateMap(size, type) {
         }
     }
 
-    // Find a spawn point for the base (center-ish grass tile)
+    // Find Base
     gameState.baseX = Math.floor(size / 2);
     gameState.baseY = Math.floor(size / 2);
-    // Ensure base is on land
     while (gameState.mapData[gameState.baseY * size + gameState.baseX] < TERRAIN.SAND) {
         gameState.baseX++; gameState.baseY++;
     }
     
-    // Draw Base on offscreen canvas
     gameState.offscreenCtx.fillStyle = COLORS['BASE'];
     gameState.offscreenCtx.fillRect(gameState.baseX - 1, gameState.baseY - 1, 3, 3);
 
-    // Spawn 1000 Units
+    // Spawn Units
+    gameState.units = []; 
     for (let i = 0; i < 1000; i++) {
         gameState.units.push(new Unit(gameState.baseX, gameState.baseY));
     }
     document.getElementById('unit-count').innerText = `Units: ${gameState.units.length}`;
 
     // Center Camera
-    camera.x = -(window.innerWidth / camera.zoom) / 2 + gameState.baseX;
-    camera.y = -(window.innerHeight / camera.zoom) / 2 + gameState.baseY;
+    camera.x = (canvas.width / 2) - (gameState.baseX * camera.zoom);
+    camera.y = (canvas.height / 2) - (gameState.baseY * camera.zoom);
 }
 
 // --- GAME LOOP ---
-let lastTime = 0;
 let frameCount = 0;
 
-function gameLoop(time) {
+function clampCamera() {
+    // Calculate the total width/height of the map in screen pixels at current zoom
+    const mapPixelWidth = gameState.mapWidth * camera.zoom;
+    const mapPixelHeight = gameState.mapHeight * camera.zoom;
+
+    // If the map is larger than the screen, clamp camera so we don't see outside it
+    if (mapPixelWidth > canvas.width) {
+        if (camera.x > 0) camera.x = 0; // Left edge
+        if (camera.x < canvas.width - mapPixelWidth) camera.x = canvas.width - mapPixelWidth; // Right edge
+    } else {
+        // If map is smaller than screen, center it horizontally
+        camera.x = (canvas.width - mapPixelWidth) / 2;
+    }
+
+    if (mapPixelHeight > canvas.height) {
+        if (camera.y > 0) camera.y = 0; // Top edge
+        if (camera.y < canvas.height - mapPixelHeight) camera.y = canvas.height - mapPixelHeight; // Bottom edge
+    } else {
+        // If map is smaller than screen, center it vertically
+        camera.y = (canvas.height - mapPixelHeight) / 2;
+    }
+}
+
+function gameLoop() {
     if (!gameState.isRunning) return;
 
-    // Calculate FPS (for debugging if needed)
-    // const delta = time - lastTime; lastTime = time;
-
-    // Camera Movement (Keyboard)
+    // Camera Keyboard Movement
     let dx = 0, dy = 0;
     if (keys['w'] || keys['arrowup']) dy += camera.speed;
     if (keys['s'] || keys['arrowdown']) dy -= camera.speed;
@@ -151,12 +175,13 @@ function gameLoop(time) {
     camera.x += dx / camera.zoom;
     camera.y += dy / camera.zoom;
 
-    // Update AI
-    // PERFORMANCE TIP: Do not update all 1000 units every frame. 
-    // We update 100 units per frame (round-robin) to keep CPU usage low.
-    const unitsPerFrame = 50; 
-    for (let i = 0; i < unitsPerFrame; i++) {
-        const unitIndex = (frameCount * unitsPerFrame + i) % gameState.units.length;
+    // Clamp Camera to prevent black void
+    clampCamera();
+
+    // Update AI (50 units per frame)
+    for (let i = 0; i < 50; i++) {
+        if (gameState.units.length === 0) break;
+        const unitIndex = (frameCount * 50 + i) % gameState.units.length;
         gameState.units[unitIndex].update();
     }
     frameCount++;
@@ -166,22 +191,22 @@ function gameLoop(time) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.save();
-    ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(camera.x, camera.y);
+    ctx.scale(camera.zoom, camera.zoom);
 
-    // 1. Draw the ENTIRE map in one GPU call (Lightning fast)
+    // 1. Draw Map (1 single GPU call)
     ctx.drawImage(gameState.offscreenCanvas, 0, 0);
 
     // 2. Draw Units
-    // View culling for units: only draw if they are on screen
-    const viewStartX = -camera.x;
-    const viewStartY = -camera.y;
-    const viewEndX = viewStartX + canvas.width / camera.zoom;
-    const viewEndY = viewStartY + canvas.height / camera.zoom;
+    // Calculate what part of the world is currently on the screen
+    const viewLeft = -camera.x / camera.zoom;
+    const viewTop = -camera.y / camera.zoom;
+    const viewRight = viewLeft + (canvas.width / camera.zoom);
+    const viewBottom = viewTop + (canvas.height / camera.zoom);
 
     for (let unit of gameState.units) {
-        if (unit.renderX > viewStartX && unit.renderX < viewEndX && 
-            unit.renderY > viewStartY && unit.renderY < viewEndY) {
+        if (unit.renderX >= viewLeft && unit.renderX <= viewRight && 
+            unit.renderY >= viewTop && unit.renderY <= viewBottom) {
             unit.draw(ctx);
         }
     }
@@ -192,10 +217,10 @@ function gameLoop(time) {
 
 function startGame(size, type) {
     document.getElementById('ui-overlay').style.display = 'none';
-    document.getElementById('hud').style.display = 'block';
+    document.getElementById('hud').style.display = 'flex';
     
     ctx.fillStyle = 'white';
-    ctx.font = '20px Courier New';
+    ctx.font = '16px Courier New';
     ctx.textAlign = 'center';
     ctx.fillText('Generating World...', canvas.width / 2, canvas.height / 2);
     
