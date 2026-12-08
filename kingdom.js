@@ -10,22 +10,21 @@ class Kingdom {
         this.maxPopulation = 5; 
         this.wood = 0;
         this.stone = 0;
-        this.food = 0;
         
         this.spawnTimer = 0;
         this.isBuilding = false;
+        this.buildTime = 0;
 
-        // Generate the specific unit sprite for this kingdom (tinted with kingdom color)
+        // Generate the specific 16x16 sprite for this kingdom (tinted)
         this.unitSprite = this.createKingdomUnitSprite();
     }
 
     createKingdomUnitSprite() {
-        // Get the base ASCII template for this species
         const ascii = this.species.ascii;
-        const palette = { ...this.species.palette }; // Copy base palette
+        const palette = { ...this.species.palette };
         
-        // Replace the 'C' (Cloth) color with the Kingdom's color
-        palette['C'] = this.color; 
+        // Override the 'C' (Cloth) color with the Kingdom's color
+        palette['C'] = this.color;
 
         const canvas = document.createElement('canvas');
         canvas.width = 16; canvas.height = 16;
@@ -48,7 +47,7 @@ class Kingdom {
 
         if (this.population < this.maxPopulation) {
             this.spawnTimer += (dt / 60);
-            if (this.spawnTimer > 2.0) { 
+            if (this.spawnTimer > 4.0) { // Spawn every 4 seconds (slower)
                 this.spawnTimer = 0;
                 units.push(new Unit(this.x, this.y, this));
                 this.population++;
@@ -59,7 +58,7 @@ class Kingdom {
             if (!this.isBuilding) {
                 this.isBuilding = true;
                 this.wood -= 50; 
-                this.buildTime = 5.0; 
+                this.buildTime = 8.0; // Takes 8 seconds to build
             }
         }
 
