@@ -6,8 +6,6 @@ class Unit {
         this.path = [];
         this.targetTree = null;
         this.chopTimer = 0;
-        
-        // Rendering position interpolation
         this.renderX = x;
         this.renderY = y;
     }
@@ -17,27 +15,22 @@ class Unit {
             case 'IDLE':
                 this.findTree();
                 break;
-                
             case 'TO_TREE':
                 if (this.moveAlongPath()) {
                     this.state = 'CHOPPING';
-                    this.chopTimer = 60; // 60 frames (approx 1 sec)
+                    this.chopTimer = 60; 
                 }
                 break;
-                
             case 'CHOPPING':
                 this.chopTimer--;
                 if (this.chopTimer <= 0) {
                     this.chopTree();
                     this.state = 'TO_BASE';
-                    // Find path back to base
                     this.path = Pathfinder.findPath(this.x, this.y, gameState.baseX, gameState.baseY) || [];
                 }
                 break;
-
             case 'TO_BASE':
                 if (this.moveAlongPath() || this.path.length === 0) {
-                    // Reached base (or couldn't find path, drop off anyway)
                     gameState.wood++;
                     document.getElementById('wood-count').innerText = `Wood: ${gameState.wood}`;
                     this.state = 'IDLE';
@@ -51,7 +44,6 @@ class Unit {
     }
 
     findTree() {
-        // Simple search: Look for nearest forest within 50 tiles
         for (let radius = 1; radius < 50; radius++) {
             for (let dy = -radius; dy <= radius; dy++) {
                 for (let dx = -radius; dx <= radius; dx++) {
@@ -76,10 +68,8 @@ class Unit {
     chopTree() {
         if (this.targetTree) {
             const idx = this.targetTree.y * gameState.mapWidth + this.targetTree.x;
-            // Change forest to grass
             gameState.mapData[idx] = TERRAIN.GRASS;
             
-            // Update offscreen canvas immediately for that tile
             gameState.offscreenCtx.fillStyle = COLORS[TERRAIN.GRASS];
             gameState.offscreenCtx.fillRect(this.targetTree.x, this.targetTree.y, 1, 1);
             
@@ -89,22 +79,18 @@ class Unit {
 
     moveAlongPath() {
         if (this.path.length === 0) return true;
-
         const nextStep = this.path[0];
-        // Move slowly (e.g., 1 tile every 10 frames)
-        if (Math.random() < 0.1) { 
+        if (Math.random() < 0.15) { // Slightly faster movement
             this.x = nextStep.x;
             this.y = nextStep.y;
             this.path.shift();
         }
-
         return this.path.length === 0;
     }
 
     draw(ctx) {
         ctx.fillStyle = COLORS['UNIT'];
-        // Draw unit as a 1x1 pixel (will scale with zoom)
-        // Offset by 0.5 to center it in the tile
-        ctx.fillRect(this.renderX + 0.25, this.renderY + 0.25, 0.5, 0.5);
+        // Draw as a 1x1 block so it's visible when zoomed out
+        ctx.fillRect(this.renderX, this.renderY, 1, 1);
     }
 }
