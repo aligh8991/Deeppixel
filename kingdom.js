@@ -71,16 +71,38 @@ class Kingdom {
                 const bType = this.currentBuildTask.name;
                 this.maxPopulation += this.currentBuildTask.popCap;
                 
-                const bx = this.x + Math.floor(Math.random() * 8) - 4;
-                const by = this.y + Math.floor(Math.random() * 8) - 4;
-                
-                gameState.buildings.push({
-                    type: bType,
-                    x: bx,
-                    y: by,
-                    color: this.color,
-                    kingdomId: this.id
-                });
+                // SMART PLACEMENT: Try 10 times to find a clear spot
+                let bx = 0, by = 0, validSpot = false;
+                for (let attempt = 0; attempt < 10; attempt++) {
+                    bx = this.x + Math.floor(Math.random() * 10) - 5;
+                    by = this.y + Math.floor(Math.random() * 10) - 5;
+                    
+                    // Check map bounds
+                    if (bx < 0 || bx >= gameState.mapWidth || by < 0 || by >= gameState.mapHeight) continue;
+                    
+                    // Check terrain (no water/mountain)
+                    const t = gameState.mapData[by * gameState.mapWidth + bx];
+                    if (t === TERRAIN.DEEP_WATER || t === TERRAIN.SHALLOW_WATER || t === TERRAIN.MOUNTAIN) continue;
+
+                    // Check overlap with existing buildings
+                    let overlap = false;
+                    for (let b of gameState.buildings) {
+                        if (Math.abs(b.x - bx) < 5 && Math.abs(b.y - by) < 5) {
+                            overlap = true; break;
+                        }
+                    }
+                    if (!overlap) { validSpot = true; break; }
+                }
+
+                if (validSpot) {
+                    gameState.buildings.push({
+                        type: bType,
+                        x: bx,
+                        y: by,
+                        color: this.color,
+                        kingdomId: this.id
+                    });
+                }
                 
                 this.currentBuildTask = null;
             }
