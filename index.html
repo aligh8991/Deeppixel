@@ -2,25 +2,23 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>WorldBox Clone - Phase 1</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- The game canvas -->
     <canvas id="gameCanvas"></canvas>
 
-    <!-- UI Overlay for Map Selection -->
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
-        <p>Select Map Size</p>
-        <button onclick="startGame(256)">Small (256x256)</button>
-        <button onclick="startGame(512)">Medium (512x512)</button>
-        <button onclick="startGame(1024)">Large (1024x1024)</button>
-        <p style="margin-top: 20px; font-size: 12px;">Controls: WASD or Arrow Keys to Pan, Scroll to Zoom</p>
+        <p>Select World Type</p>
+        <button onclick="startGame(256, 'islands')">Small (Islands)</button>
+        <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
+        <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
+        <p style="margin-top: 20px; font-size: 12px; color: #888;">Desktop: WASD to Pan, Scroll to Zoom</p>
+        <p style="font-size: 12px; color: #888;">Mobile: Drag to Pan, Pinch to Zoom</p>
     </div>
 
-    <!-- Load scripts in order -->
     <script src="noise.js"></script>
     <script src="main.js"></script>
 </body>
