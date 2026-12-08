@@ -6,22 +6,20 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>WorldBox Clone - Phase 2</title>
-    <link rel="stylesheet" href="style.css?v=3">
+    <title>WorldBox Clone - Phase 2.5</title>
+    <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
 
-    <!-- Rotate Warning for Landscape -->
     <div id="rotate-warning">
         <h2>Please Rotate Your Device</h2>
         <p>This game is designed for portrait mode.</p>
     </div>
 
-    <!-- Start Menu -->
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
-        <p>Phase 2: AI & Resources</p>
+        <p>Phase 2.5: God Powers & Villages</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
@@ -35,11 +33,20 @@
         <button id="menu-btn" onclick="location.reload()">Menu</button>
     </div>
 
-    <!-- Force cache refresh with v=3 -->
-    <script src="config.js?v=3"></script>
-    <script src="noise.js?v=3"></script>
-    <script src="pathfinding.js?v=3"></script>
-    <script src="unit.js?v=3"></script>
-    <script src="main.js?v=3"></script>
+    <!-- God Mode Toolbar -->
+    <div id="god-toolbar">
+        <button class="tool-btn" data-tool="inspect">🔍</button>
+        <button class="tool-btn" data-tool="terraform_grass">🌿</button>
+        <button class="tool-btn" data-tool="terraform_water">💧</button>
+        <button class="tool-btn" data-tool="spawn_tree">🌳</button>
+        <button class="tool-btn" data-tool="spawn_unit">👤</button>
+    </div>
+
+    <script src="config.js?v=5"></script>
+    <script src="noise.js?v=5"></script>
+    <script src="pathfinding.js?v=5"></script>
+    <script src="unit.js?v=5"></script>
+    <script src="village.js?v=5"></script>
+    <script src="main.js?v=5"></script>
 </body>
 </html>
