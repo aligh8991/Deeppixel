@@ -2,31 +2,44 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>WorldBox Clone - Phase 2</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
 
+    <!-- Rotate Warning for Landscape -->
+    <div id="rotate-warning">
+        <h2>Please Rotate Your Device</h2>
+        <p>This game is designed for portrait mode.</p>
+    </div>
+
+    <!-- Start Menu -->
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
         <p>Phase 2: AI & Resources</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
+        <p style="margin-top: 20px; font-size: 12px; color: #888;">Drag to Pan • Pinch to Zoom</p>
     </div>
 
     <!-- In-game HUD -->
     <div id="hud" style="display: none;">
         <div id="wood-count">Wood: 0</div>
         <div id="unit-count">Units: 0</div>
+        <button id="menu-btn" onclick="location.reload()">Menu</button>
     </div>
 
-    <script src="config.js"></script>
-    <script src="noise.js"></script>
-    <script src="pathfinding.js"></script>
-    <script src="unit.js"></script>
-    <script src="main.js"></script>
+    <!-- Force cache refresh with v=3 -->
+    <script src="config.js?v=3"></script>
+    <script src="noise.js?v=3"></script>
+    <script src="pathfinding.js?v=3"></script>
+    <script src="unit.js?v=3"></script>
+    <script src="main.js?v=3"></script>
 </body>
 </html>
