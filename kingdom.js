@@ -8,23 +8,24 @@ class Kingdom {
         
         this.population = 0;
         this.maxPopulation = 5; 
-        this.wood = 0;
-        this.stone = 0;
+        this.wood = 100; 
+        this.stone = 50;
+        this.food = 0;
         
         this.spawnTimer = 0;
-        this.isBuilding = false;
-        this.buildTime = 0;
+        this.buildTimer = 0;
+        this.currentBuildTask = null;
 
-        // Generate the specific 16x16 sprite for this kingdom (tinted)
-        this.unitSprite = this.createKingdomUnitSprite();
+        this.unitSprites = {
+            male: this.createKingdomUnitSprite('male'),
+            female: this.createKingdomUnitSprite('female')
+        };
     }
 
-    createKingdomUnitSprite() {
-        const ascii = this.species.ascii;
-        const palette = { ...this.species.palette };
-        
-        // Override the 'C' (Cloth) color with the Kingdom's color
-        palette['C'] = this.color;
+    createKingdomUnitSprite(gender) {
+        const ascii = SPECIES[this.species.id][gender];
+        const palette = { ...SPECIES[this.species.id].palette };
+        palette['C'] = this.color; 
 
         const canvas = document.createElement('canvas');
         canvas.width = 16; canvas.height = 16;
@@ -47,29 +48,42 @@ class Kingdom {
 
         if (this.population < this.maxPopulation) {
             this.spawnTimer += (dt / 60);
-            if (this.spawnTimer > 4.0) { // Spawn every 4 seconds (slower)
+            if (this.spawnTimer > 3.0) { 
                 this.spawnTimer = 0;
                 units.push(new Unit(this.x, this.y, this));
                 this.population++;
             }
         }
 
-        if (this.population >= this.maxPopulation && this.wood >= 50) {
-            if (!this.isBuilding) {
-                this.isBuilding = true;
-                this.wood -= 50; 
-                this.buildTime = 8.0; // Takes 8 seconds to build
+        if (!this.currentBuildTask) {
+            if (this.population >= this.maxPopulation && this.wood >= BUILDINGS.HOUSE.costWood) {
+                this.currentBuildTask = { ...BUILDINGS.HOUSE, progress: 0 };
+                this.wood -= BUILDINGS.HOUSE.costWood;
+            } else if (this.food < 50 && this.wood >= BUILDINGS.FARM.costWood) {
+                this.currentBuildTask = { ...BUILDINGS.FARM, progress: 0 };
+                this.wood -= BUILDINGS.FARM.costWood;
             }
         }
 
-        if (this.isBuilding) {
-            this.buildTime -= (dt / 60);
-            if (this.buildTime <= 0) {
-                this.isBuilding = false;
-                this.maxPopulation += 5; 
-                const houseX = this.x + Math.floor(Math.random() * 6) - 3;
-                const houseY = this.y + Math.floor(Math.random() * 6) - 3;
-                drawBuildingOnOffscreen(houseX, houseY, this.color);
+        if (this.currentBuildTask) {
+            this.currentBuildTask.progress += (dt / 60);
+            
+            if (this.currentBuildTask.progress >= this.currentBuildTask.time) {
+                const bType = this.currentBuildTask.name;
+                this.maxPopulation += this.currentBuildTask.popCap;
+                
+                const bx = this.x + Math.floor(Math.random() * 8) - 4;
+                const by = this.y + Math.floor(Math.random() * 8) - 4;
+                
+                gameState.buildings.push({
+                    type: bType,
+                    x: bx,
+                    y: by,
+                    color: this.color,
+                    kingdomId: this.id
+                });
+                
+                this.currentBuildTask = null;
             }
         }
     }
