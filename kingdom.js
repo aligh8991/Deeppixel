@@ -13,7 +13,6 @@ class Kingdom {
         this.food = 0;
         
         this.spawnTimer = 0;
-        this.buildTimer = 0;
         this.currentBuildTask = null;
 
         this.unitSprites = {
