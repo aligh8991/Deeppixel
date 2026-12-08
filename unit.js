@@ -25,7 +25,7 @@ class Unit {
             case 'TO_TREE':
                 if (this.moveAlongPath(dt)) {
                     this.state = 'CHOPPING';
-                    this.chopTimer = 1.0; 
+                    this.chopTimer = 2.0; // Takes 2 seconds to chop
                 }
                 break;
             case 'CHOPPING':
@@ -88,8 +88,10 @@ class Unit {
     moveAlongPath(dt) {
         if (this.path.length === 0) return true;
         
-        const speed = 0.03; 
+        // SLOWED DOWN: Speed is now 0.015 (was 0.03)
+        const speed = 0.015; 
         const distanceToMove = speed * dt;
+
         const nextStep = this.path[0];
         const dx = nextStep.x - this.x;
         const dy = nextStep.y - this.y;
@@ -111,15 +113,15 @@ class Unit {
         
         let bob = 0;
         if (this.state === 'TO_TREE' || this.state === 'TO_BASE') {
-            bob = Math.sin(this.animTimer * 0.5) * 0.1;
+            bob = Math.sin(this.animTimer * 0.4) * 0.1;
         }
         
         ctx.save();
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        // Draw the 16x16 sprite (scaled down to fit roughly 1 tile)
-        ctx.drawImage(this.kingdom.unitSprite, -0.5, -0.9, 1, 1);
+        // Draw the 16x16 sprite. It is scaled to be roughly 1.5 tiles tall so it stands out.
+        ctx.drawImage(this.kingdom.unitSprite, -0.6, -1.2, 1.2, 1.2);
         
         ctx.restore();
     }
