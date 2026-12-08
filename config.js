@@ -17,11 +17,14 @@ const gameState = {
     offscreenCanvas: null, offscreenCtx: null,
     isRunning: false, wood: 0, 
     units: [], 
-    village: null, // The village object
+    village: null,
     baseX: 0, baseY: 0,
-    activeTool: 'inspect', // Currently selected God tool
+    activeTool: 'inspect',
+    timeScale: 1, // 0 = pause, 1 = normal, 10 = ultra fast
     
-    // Sprite Images
+    // Graphics: We draw the map at 4x scale for crisp pixel art
+    TILE_SCALE: 4, 
+
     spriteUnit: null,
     spriteTree: null
 };
