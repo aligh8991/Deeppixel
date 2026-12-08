@@ -3,18 +3,17 @@ class Village {
         this.x = x;
         this.y = y;
         this.population = 0;
-        this.maxPopulation = 10; // Initial cap
+        this.maxPopulation = 10; 
         this.spawnTimer = 0;
-        this.spawnInterval = 120; // Spawn a new unit every 2 seconds (at 60fps)
+        this.spawnInterval = 2.0; // Spawn every 2 seconds
     }
 
-    update() {
-        // Gradual expansion: spawn units up to the current max population
+    update(dt) {
+        if (dt === 0) return;
         if (this.population < this.maxPopulation) {
-            this.spawnTimer++;
+            this.spawnTimer += (dt / 60);
             if (this.spawnTimer >= this.spawnInterval) {
                 this.spawnTimer = 0;
-                // Spawn a new unit at the village center with a small random offset
                 const newUnit = new Unit(this.x, this.y);
                 gameState.units.push(newUnit);
                 this.population++;
