@@ -7,13 +7,14 @@ class Kingdom {
         this.y = startY;
         
         this.population = 0;
-        this.maxPopulation = 5; 
-        this.wood = 100; 
-        this.stone = 50;
-        this.food = 0;
+        this.maxPopulation = 10; 
+        this.wood = 200; 
+        this.stone = 100;
+        this.food = 50;
         
         this.spawnTimer = 0;
         this.currentBuildTask = null;
+        this.territoryRadius = 10;
 
         this.unitSprites = {
             male: this.createKingdomUnitSprite('male'),
@@ -45,65 +46,49 @@ class Kingdom {
     update(dt, units) {
         if (dt === 0) return;
 
+        // Expand territory as population grows
+        if (this.population > this.territoryRadius * 2) {
+            this.territoryRadius += 0.5;
+        }
+
         if (this.population < this.maxPopulation) {
             this.spawnTimer += (dt / 60);
-            if (this.spawnTimer > 3.0) { 
+            if (this.spawnTimer > 2.0) { 
                 this.spawnTimer = 0;
                 units.push(new Unit(this.x, this.y, this));
                 this.population++;
             }
         }
 
+        // AI Building Logic
         if (!this.currentBuildTask) {
             if (this.population >= this.maxPopulation && this.wood >= BUILDINGS.HOUSE.costWood) {
                 this.currentBuildTask = { ...BUILDINGS.HOUSE, progress: 0 };
                 this.wood -= BUILDINGS.HOUSE.costWood;
-            } else if (this.food < 50 && this.wood >= BUILDINGS.FARM.costWood) {
-                this.currentBuildTask = { ...BUILDINGS.FARM, progress: 0 };
-                this.wood -= BUILDINGS.FARM.costWood;
+            } else if (this.wood >= BUILDINGS.TOWER.costWood && this.stone >= BUILDINGS.TOWER.costStone && Math.random() > 0.7) {
+                // Randomly build towers to defend
+                this.currentBuildTask = { ...BUILDINGS.TOWER, progress: 0 };
+                this.wood -= BUILDINGS.TOWER.costWood;
+                this.stone -= BUILDINGS.TOWER.costStone;
             }
         }
 
         if (this.currentBuildTask) {
             this.currentBuildTask.progress += (dt / 60);
-            
             if (this.currentBuildTask.progress >= this.currentBuildTask.time) {
                 const bType = this.currentBuildTask.name;
                 this.maxPopulation += this.currentBuildTask.popCap;
                 
-                // SMART PLACEMENT: Try 10 times to find a clear spot
-                let bx = 0, by = 0, validSpot = false;
-                for (let attempt = 0; attempt < 10; attempt++) {
-                    bx = this.x + Math.floor(Math.random() * 10) - 5;
-                    by = this.y + Math.floor(Math.random() * 10) - 5;
-                    
-                    // Check map bounds
-                    if (bx < 0 || bx >= gameState.mapWidth || by < 0 || by >= gameState.mapHeight) continue;
-                    
-                    // Check terrain (no water/mountain)
-                    const t = gameState.mapData[by * gameState.mapWidth + bx];
-                    if (t === TERRAIN.DEEP_WATER || t === TERRAIN.SHALLOW_WATER || t === TERRAIN.MOUNTAIN) continue;
-
-                    // Check overlap with existing buildings
-                    let overlap = false;
-                    for (let b of gameState.buildings) {
-                        if (Math.abs(b.x - bx) < 5 && Math.abs(b.y - by) < 5) {
-                            overlap = true; break;
-                        }
-                    }
-                    if (!overlap) { validSpot = true; break; }
-                }
-
-                if (validSpot) {
-                    gameState.buildings.push({
-                        type: bType,
-                        x: bx,
-                        y: by,
-                        color: this.color,
-                        kingdomId: this.id
-                    });
-                }
+                let bx = this.x + Math.floor(Math.random() * 10) - 5;
+                let by = this.y + Math.floor(Math.random() * 10) - 5;
                 
+                gameState.buildings.push({
+                    type: bType,
+                    x: bx,
+                    y: by,
+                    color: this.color,
+                    kingdomId: this.id
+                });
                 this.currentBuildTask = null;
             }
         }
