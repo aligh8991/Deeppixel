@@ -2,7 +2,7 @@ class Unit {
     constructor(x, y, kingdom) {
         this.x = x + (Math.random() - 0.5) * 2;
         this.y = y + (Math.random() - 0.5) * 2;
-        this.kingdom = kingdom; // Reference to the Kingdom object
+        this.kingdom = kingdom; 
         
         this.state = 'IDLE';
         this.path = [];
@@ -38,20 +38,12 @@ class Unit {
                 break;
             case 'TO_BASE':
                 if (this.moveAlongPath(dt) || this.path.length === 0) {
-                    // Resource bonus based on biome
                     let woodGained = 10;
                     const terrain = gameState.mapData[Math.floor(this.y) * gameState.mapWidth + Math.floor(this.x)];
-                    
-                    if (this.kingdom.species.boostType === 'wood' && terrain === this.kingdom.species.boostBiome) {
-                        woodGained = 20; // Elf boost
-                    }
+                    if (this.kingdom.species.boostType === 'wood' && terrain === this.kingdom.species.boostBiome) woodGained = 20;
                     
                     this.kingdom.wood += woodGained;
-                    
-                    if (gameState.selectedKingdomId === this.kingdom.id) {
-                        updateKingdomUI(this.kingdom);
-                    }
-                    
+                    if (gameState.selectedKingdomId === this.kingdom.id) updateKingdomUI(this.kingdom);
                     this.state = 'IDLE';
                 }
                 break;
@@ -96,7 +88,7 @@ class Unit {
     moveAlongPath(dt) {
         if (this.path.length === 0) return true;
         
-        const speed = 0.03; // Slightly faster
+        const speed = 0.03; 
         const distanceToMove = speed * dt;
         const nextStep = this.path[0];
         const dx = nextStep.x - this.x;
@@ -115,7 +107,7 @@ class Unit {
     }
 
     draw(ctx) {
-        if (!gameState.spriteUnit) return;
+        if (!this.kingdom.unitSprite) return;
         
         let bob = 0;
         if (this.state === 'TO_TREE' || this.state === 'TO_BASE') {
@@ -126,15 +118,8 @@ class Unit {
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        // Draw base sprite (white/grey)
-        ctx.drawImage(gameState.spriteUnit, -0.5, -0.8, 1, 1);
-        
-        // Draw Kingdom Color tint (multiply blend mode handles this beautifully)
-        // Note: To do this in canvas, we can draw a colored rect over the shirt area, 
-        // but a simpler way for pixel art is to tint the whole sprite slightly or just draw an outline.
-        // For this prototype, we'll draw a colored dot below them to represent their kingdom.
-        ctx.fillStyle = this.kingdom.color;
-        ctx.fillRect(-0.2, 0.2, 0.4, 0.2);
+        // Draw the 16x16 sprite (scaled down to fit roughly 1 tile)
+        ctx.drawImage(this.kingdom.unitSprite, -0.5, -0.9, 1, 1);
         
         ctx.restore();
     }
