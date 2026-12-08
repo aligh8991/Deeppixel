@@ -6,15 +6,21 @@ const COLORS = {
 };
 
 const SPECIES = {
-    HUMAN: { id: 'HUMAN', name: 'Humans', baseColor: '#f4c542', boostBiome: TERRAIN.GRASS, boostType: 'food' },
-    ORC: { id: 'ORC', name: 'Orcs', baseColor: '#4CAF50', boostBiome: TERRAIN.SAND, boostType: 'combat' },
-    ELF: { id: 'ELF', name: 'Elves', baseColor: '#e0e0e0', boostBiome: TERRAIN.FOREST, boostType: 'wood' },
-    DWARF: { id: 'DWARF', name: 'Dwarves', baseColor: '#d35400', boostBiome: TERRAIN.MOUNTAIN, boostType: 'stone' }
+    HUMAN: { id: 'HUMAN', name: 'Humans', boostBiome: TERRAIN.GRASS, boostType: 'food' },
+    ORC: { id: 'ORC', name: 'Orcs', boostBiome: TERRAIN.SAND, boostType: 'combat' },
+    ELF: { id: 'ELF', name: 'Elves', boostBiome: TERRAIN.FOREST, boostType: 'wood' },
+    DWARF: { id: 'DWARF', name: 'Dwarves', boostBiome: TERRAIN.MOUNTAIN, boostType: 'stone' }
 };
 
 const KINGDOM_COLORS = [
     '#e74c3c', '#3498db', '#9b59b6', '#e67e22', '#1abc9c', '#f1c40f', '#34495e'
 ];
+
+const BUILDINGS = {
+    HOUSE: { name: 'House', costWood: 50, costStone: 0, time: 5.0, footprint: 2, popCap: 5 },
+    FARM: { name: 'Farm', costWood: 30, costStone: 0, time: 4.0, footprint: 2, foodGen: 5 },
+    BARRACKS: { name: 'Barracks', costWood: 100, costStone: 50, time: 10.0, footprint: 3, popCap: 0 }
+};
 
 const gameState = {
     mapWidth: 0, mapHeight: 0, mapData: null,        
@@ -22,17 +28,16 @@ const gameState = {
     isRunning: false, 
     units: [], 
     kingdoms: [],
+    buildings: [], 
     selectedKingdomId: null,
-    baseX: 0, baseY: 0, // Kept for compatibility, but no longer single base
     
     activeCategory: 'pan',
     activeTool: 'inspect',
-    brushSize: 1,
     timeScale: 1, 
     currentRenderScale: 4, 
     showBorders: true,
     
     hoverX: -1, hoverY: -1, 
     
-    spriteUnit: null, spriteTree: null, spriteMountain: null, spriteHouse: null
+    spriteTree: null, spriteMountain: null
 };
