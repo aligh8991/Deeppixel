@@ -8,8 +8,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>God Sim RTS</title>
     
-    <!-- Link to the separated CSS file -->
-    <link rel="stylesheet" href="style.css?v=18">
+    <!-- FontAwesome for professional icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -26,26 +27,18 @@
     <!-- Top Right Controls -->
     <div id="top-controls" style="display: none;">
         <button id="toggle-borders" class="icon-btn active" title="Toggle Borders">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            <i class="fa-solid fa-map"></i>
         </button>
         
         <div id="time-controls">
-            <button class="time-btn" data-speed="0" title="Pause">
-                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
-            </button>
-            <button class="time-btn active" data-speed="1" title="Normal">
-                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3" rx="2"></polygon></svg>
-            </button>
-            <button class="time-btn" data-speed="3" title="Fast">
-                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon></svg>
-            </button>
-            <button class="time-btn" data-speed="10" title="Ultra">
-                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon><polygon points="17 19 24 12 17 5 17 19" opacity="0.5"></polygon></svg>
-            </button>
+            <button class="time-btn" data-speed="0" title="Pause"><i class="fa-solid fa-pause"></i></button>
+            <button class="time-btn active" data-speed="1" title="Normal"><i class="fa-solid fa-play"></i></button>
+            <button class="time-btn" data-speed="3" title="Fast"><i class="fa-solid fa-forward"></i></button>
+            <button class="time-btn" data-speed="10" title="Ultra"><i class="fa-solid fa-forward-fast"></i></button>
         </div>
 
         <button id="menu-btn" class="icon-btn" onclick="location.reload()" title="Menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+            <i class="fa-solid fa-bars"></i>
         </button>
     </div>
 
@@ -67,29 +60,28 @@
         <div id="sub-menu" class="sub-menu"></div>
         <div id="main-toolbar">
             <button class="tool-btn active" data-category="pan" title="Pan & Inspect">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"></path><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path></svg>
+                <i class="fa-solid fa-hand-pointer"></i>
             </button>
             <button class="tool-btn" data-category="terrain" title="Terrain">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l4 8 5-5 5 15H2L8 3z"></path></svg>
+                <i class="fa-solid fa-mountain"></i>
             </button>
             <button class="tool-btn" data-category="nature" title="Nature">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
+                <i class="fa-solid fa-tree"></i>
             </button>
             <button class="tool-btn" data-category="factions" title="Factions">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l8-4 8 4v14M9 21v-4a2 2 0 0 1 4 0v4"></path></svg>
+                <i class="fa-solid fa-chess-rook"></i>
             </button>
             <button class="tool-btn" data-category="disasters" title="Disasters">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c0 0-4 5-4 9a4 4 0 0 0 8 0c0-4-4-9-4-9z"></path></svg>
+                <i class="fa-solid fa-meteor"></i>
             </button>
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="config.js?v=18"></script>
-    <script src="noise.js?v=18"></script>
-    <script src="pathfinding.js?v=18"></script>
-    <script src="kingdom.js?v=18"></script>
-    <script src="unit.js?v=18"></script>
-    <script src="main.js?v=18"></script>
+    <script src="config.js?v=19"></script>
+    <script src="noise.js?v=19"></script>
+    <script src="pathfinding.js?v=19"></script>
+    <script src="kingdom.js?v=19"></script>
+    <script src="unit.js?v=19"></script>
+    <script src="main.js?v=19"></script>
 </body>
 </html>
