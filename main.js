@@ -205,7 +205,6 @@ function applyTool(e) {
     if (gameState.activeTool === 'inspect') {
         let clickedKingdom = null;
         for (let k of gameState.kingdoms) {
-            // Check if clicked near the town center
             if (Math.abs(k.x - worldX) < 8 && Math.abs(k.y - worldY) < 8) {
                 clickedKingdom = k; break;
             }
@@ -246,7 +245,7 @@ function updateKingdomUI(kingdom) {
     document.getElementById('kp-name').style.color = kingdom.color;
     document.getElementById('kp-pop').innerText = `Population: ${kingdom.population}/${kingdom.maxPopulation}`;
     document.getElementById('kp-res').innerText = `🪵 ${kingdom.wood} | 🪨 ${kingdom.stone}`;
-    document.getElementById('kp-build').innerText = kingdom.currentBuildTask ? `Building: ${kingdom.currentBuildTask.name} (${Math.floor((kingdom.currentBuildTask.progress / kingdom.currentBuildTask.time) * 100)}%)` : 'Idle';
+    document.getElementById('kp-build').innerText = kingdom.currentBuildTask ? `Building: ${kingdom.currentBuildTask.name}` : 'Idle';
 }
 
 function spawnKingdom(speciesKey, x, y) {
@@ -287,7 +286,9 @@ function createSpriteFromASCII(ascii, palette) {
 }
 
 function generateSpeciesTemplates() {
-    // --- HUMAN ---
+    // HUGE DISTINCT SILHOUETTES
+    
+    // --- HUMAN --- (Tall, straight)
     SPECIES.HUMAN.palette = { 'H': '#3e2723', 'S': '#ffccbc', 'C': '#ffffff', 'P': '#3e2723', 'B': '#000' };
     SPECIES.HUMAN.male = [
         "      HH        ", "     HHHH       ", "     SSSS       ", "     SSSS       ",
@@ -302,46 +303,46 @@ function generateSpeciesTemplates() {
         "                ", "                ", "                ", "                "
     ];
 
-    // --- ORC ---
-    SPECIES.ORC.palette = { 'H': '#111', 'S': '#4CAF50', 'W': '#f1c40f', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
+    // --- ORC --- (Hunched, wide shoulders, tusks)
+    SPECIES.ORC.palette = { 'H': '#111', 'S': '#4CAF50', 'W': '#fff', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
     SPECIES.ORC.male = [
-        "     HHHH       ", "    HHHHHH      ", "    SSSSSS      ", "    SSSSSS      ",
-        "    SW  WS      ", "     SSSS       ", "    CCCCCC      ", "   CCCCCCCC     ",
-        "   CCCCCCCC     ", "    PPPPPP      ", "    P    P      ", "    B    B      ",
+        "                ", "     HHHH       ", "    HSSSSH      ", "    SSSSSS      ",
+        "    SW  WS      ", "   CCCCCCCC     ", "  CCCCCCCCCC    ", "  CCCCCCCCCC    ",
+        "  CCCCCCCCCC    ", "   PPPPPPPP     ", "   P      P     ", "   B      B     ",
         "                ", "                ", "                ", "                "
     ];
     SPECIES.ORC.female = [
-        "     HHHH       ", "    HHHHHH      ", "    SSSSSS      ", "    SSSSSS      ",
-        "    SW  WS      ", "     SSSS       ", "    CCCCCC      ", "   CCCCCCCC     ",
-        "  CCCCCCCCCC    ", "  CCCCCCCCCC    ", "   PPPPPPPP     ", "    B    B      ",
+        "                ", "     HHHH       ", "    HSSSSH      ", "    SSSSSS      ",
+        "    SW  WS      ", "   CCCCCCCC     ", "  CCCCCCCCCC    ", "  CCCCCCCCCC    ",
+        " CCCCCCCCCCCC   ", " CCCCCCCCCCCC   ", "   PPPPPPPP     ", "   B      B     ",
         "                ", "                ", "                ", "                "
     ];
 
-    // --- ELF ---
+    // --- ELF --- (Slender, pointy hat)
     SPECIES.ELF.palette = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
     SPECIES.ELF.male = [
-        "       H        ", "      HHH       ", "     HSSSH      ", "     SSSSS      ",
-        "      SSS       ", "     CCCC       ", "    CCCCCC      ", "    CCCCCC      ",
+        "       H        ", "      HHH       ", "     HHHHH      ", "     SSSSS      ",
+        "      SSS       ", "     CCCC       ", "     CCCC       ", "    CCCCCC      ",
         "    CCCCCC      ", "     PPPP       ", "     P  P       ", "     B  B       ",
         "                ", "                ", "                ", "                "
     ];
     SPECIES.ELF.female = [
-        "      HHH       ", "     HHHHH      ", "    HHSSSHH     ", "    HSSSSSH     ",
-        "     HSSSH      ", "     CCCC       ", "    CCCCCC      ", "    CCCCCC      ",
+        "      HHH       ", "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ",
+        "     HSSSH      ", "     CCCC       ", "     CCCC       ", "    CCCCCC      ",
         "   CCCCCCCC     ", "   CCCCCCCC     ", "    PPPPPP      ", "     B  B       ",
         "                ", "                ", "                ", "                "
     ];
 
-    // --- DWARF ---
+    // --- DWARF --- (Short, massive beard)
     SPECIES.DWARF.palette = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
     SPECIES.DWARF.male = [
-        "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ", "    SSSSSS      ",
+        "                ", "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ",
         "    BBBBBB      ", "   BBBBBBBB     ", "   CCCCCCCC     ", "  CCCCCCCCCC    ",
         "   CCCCCCCC     ", "    PPPPPP      ", "    B    B      ", "                ",
         "                ", "                ", "                ", "                "
     ];
     SPECIES.DWARF.female = [
-        "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ", "    SSSSSS      ",
+        "                ", "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ",
         "    SSSSSS      ", "   SSSSSSSS     ", "   CCCCCCCC     ", "  CCCCCCCCCC    ",
         "  CCCCCCCCCC    ", "   PPPPPPPP     ", "    B    B      ", "                ",
         "                ", "                ", "                ", "                "
@@ -351,20 +352,8 @@ function generateSpeciesTemplates() {
 function generateTerrainSprites() {
     const treePalette = { '1': '#1b421b', '2': '#4a3b2c', '3': '#2a5c2a' };
     const mtnPalette  = { '1': '#6b6b6b', '2': '#9e9e9e', '3': '#ffffff' };
-
-    const treeASCII = [
-        "      33        ", "     3331       ", "    33331       ", "   3333311      ",
-        "  33333311      ", "  11333311      ", "  11111111      ", "   111111       ",
-        "      22        ", "      22        ", "      22        ", "      22        ",
-        "     2222       ", "     2222       ", "    222222      ", "                "
-    ];
-    const mtnASCII = [
-        "       33       ", "      333       ", "     33333      ", "     33311      ",
-        "    333311      ", "   33333111     ", "   33331111     ", "  333331111     ",
-        "  333311111     ", " 33333111111    ", " 33331111111    ", "3333311111111   ",
-        "3333111111111   ", "33111111111111  ", "11111111111111  ", "                "
-    ];
-
+    const treeASCII = ["      33        ", "     3331       ", "    33331       ", "   3333311      ", "  33333311      ", "  11333311      ", "  11111111      ", "   111111       ", "      22        ", "      22        ", "      22        ", "      22        ", "     2222       ", "     2222       ", "    222222      ", "                "];
+    const mtnASCII = ["       33       ", "      333       ", "     33333      ", "     33311      ", "    333311      ", "   33333111     ", "   33331111     ", "  333331111     ", "  333311111     ", " 33333111111    ", " 33331111111    ", "3333311111111   ", "3333111111111   ", "33111111111111  ", "11111111111111  ", "                "];
     gameState.spriteTree = createSpriteFromASCII(treeASCII, treePalette);
     gameState.spriteMountain = createSpriteFromASCII(mtnASCII, mtnPalette);
 }
@@ -390,49 +379,38 @@ function drawTileOnOffscreen(x, y, terrain) {
     }
 }
 
-// BLOCKY PIXEL BUILDINGS
+// WORLDBOX-STYLE SMALL BUILDINGS (2x2 footprint)
 function drawBuildingDirect(ctx, b) {
-    const s = 4; // 4x4 tile footprint
+    const s = 2; // 2x2 tile footprint (much smaller)
     
     // Drop Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(b.x + 0.5, b.y + 0.5, s, s);
+    ctx.fillRect(b.x + 0.2, b.y + 0.2, s, s);
 
     if (b.type === 'House') {
-        // Base Walls
-        ctx.fillStyle = '#8b5a2b';
-        ctx.fillRect(b.x, b.y + 1, s, s - 1);
-        
-        // Wood Planks (Vertical lines)
-        ctx.fillStyle = '#6b4423';
-        for(let i=0; i<s; i++) ctx.fillRect(b.x + i, b.y + 1, 0.2, s - 1);
-        
-        // Roof (Pixel Art)
-        ctx.fillStyle = b.color;
-        ctx.fillRect(b.x - 0.5, b.y, s + 1, 1);      // Bottom row
-        ctx.fillRect(b.x, b.y - 0.5, s, 1);          // Middle row
-        ctx.fillRect(b.x + 1, b.y - 1, s - 2, 1);    // Top row
-        
-        // Door
-        ctx.fillStyle = '#111';
-        ctx.fillRect(b.x + 1.5, b.y + 2, 1, 2);
-        
+        ctx.fillStyle = '#8b5a2b'; // Walls
+        ctx.fillRect(b.x, b.y + 0.5, s, s - 0.5);
+        ctx.fillStyle = b.color;   // Roof
+        ctx.fillRect(b.x - 0.2, b.y, s + 0.4, 0.8);
+        ctx.fillStyle = '#111';    // Door
+        ctx.fillRect(b.x + 0.7, b.y + 1.2, 0.5, 0.8);
     } 
     else if (b.type === 'Farm') {
-        // Dirt base
         ctx.fillStyle = '#5c4033';
         ctx.fillRect(b.x, b.y, s, s);
-        
-        // Crop rows
         ctx.fillStyle = '#a4c639';
-        for(let i=0; i<s; i+=1) {
-            ctx.fillRect(b.x + i + 0.2, b.y + 0.5, 0.6, s - 1);
-        }
-        
-        // Fence outline
-        ctx.strokeStyle = '#d2b48c';
-        ctx.lineWidth = 0.2;
-        ctx.strokeRect(b.x, b.y, s, s);
+        ctx.fillRect(b.x + 0.2, b.y + 0.2, 0.4, 1.6);
+        ctx.fillRect(b.x + 1.0, b.y + 0.2, 0.4, 1.6);
+    }
+    else if (b.type === 'Tower') {
+        ctx.fillStyle = '#777'; // Stone Base
+        ctx.fillRect(b.x + 0.2, b.y + 0.2, s - 0.4, s - 0.4);
+        ctx.fillStyle = b.color; // Roof
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + s/2, b.y - 1);
+        ctx.lineTo(b.x + s, b.y);
+        ctx.fill();
     }
 }
 
@@ -510,11 +488,15 @@ function updateSimulation(dt) {
 
     gameState.kingdoms.forEach(k => k.update(dt, gameState.units));
     
+    // Cleanup dead units periodically to save performance
+    if (frameCount % 60 === 0) {
+        gameState.units = gameState.units.filter(u => !u.isDead);
+    }
+
     for(let i = 0; i < gameState.units.length; i++) {
-        gameState.units[i].update(dt);
+        gameState.units[i].update(dt, gameState.units);
     }
     
-    // LIVE UI UPDATE
     if (gameState.selectedKingdomId) {
         const k = gameState.kingdoms.find(x => x.id === gameState.selectedKingdomId);
         if (k) updateKingdomUI(k);
@@ -534,26 +516,27 @@ function render() {
 
     ctx.drawImage(gameState.offscreenCanvas, 0, 0, gameState.mapWidth, gameState.mapHeight);
 
+    // ORGANIC BORDERS (Draw a blob connecting buildings)
+    if (gameState.showBorders) {
+        gameState.kingdoms.forEach(k => {
+            ctx.fillStyle = k.color + '33'; // Semi-transparent fill
+            ctx.strokeStyle = k.color;
+            ctx.lineWidth = 0.5;
+            
+            // Draw a simple organic circle centered on the town
+            ctx.beginPath();
+            ctx.arc(k.x + 1, k.y + 1, k.territoryRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        });
+    }
+
+    // Draw Buildings
     for (let b of gameState.buildings) {
         drawBuildingDirect(ctx, b);
     }
 
-    if (gameState.showBorders) {
-        gameState.kingdoms.forEach(k => {
-            ctx.strokeStyle = k.color;
-            ctx.lineWidth = 0.3;
-            ctx.strokeRect(k.x - 8, k.y - 8, 16, 16);
-        });
-    }
-
-    if (gameState.hoverX >= 0 && gameState.hoverX < gameState.mapWidth && 
-        gameState.hoverY >= 0 && gameState.hoverY < gameState.mapHeight && 
-        gameState.activeTool !== 'inspect' && gameState.activeCategory !== 'pan') {
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1 / camera.zoom;
-        ctx.strokeRect(gameState.hoverX, gameState.hoverY, 1, 1);
-    }
-
+    // Draw Units
     const viewLeft = -camera.x / camera.zoom;
     const viewRight = viewLeft + (canvas.width / camera.zoom);
     const viewTop = -camera.y / camera.zoom;
