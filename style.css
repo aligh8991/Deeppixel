@@ -38,22 +38,36 @@ button:active { background: #555; }
     font-size: 14px; background: rgba(200, 50, 50, 0.8); border-radius: 5px;
 }
 
+/* --- Time Controls --- */
+#time-controls {
+    position: absolute; top: 60px; left: 15px;
+    display: flex; gap: 5px; background: rgba(0,0,0,0.6);
+    padding: 5px; border-radius: 8px; border: 1px solid #444;
+}
+.time-btn {
+    background: transparent; border: none; color: #888;
+    font-size: 16px; padding: 5px 8px; cursor: pointer;
+    border-radius: 4px; margin: 0; width: auto;
+}
+.time-btn.active { background: #333; color: white; }
+
 /* --- God Mode Toolbar --- */
 #god-toolbar {
-    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 10px; background: rgba(0, 0, 0, 0.85);
-    padding: 10px; border-radius: 10px; border: 1px solid #555;
+    position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; background: rgba(20, 20, 20, 0.9);
+    padding: 8px; border-radius: 12px; border: 1px solid #444;
     z-index: 5; flex-wrap: wrap; justify-content: center;
-    max-width: 90vw;
+    max-width: 95vw; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
 }
 .tool-btn {
-    background: #2a2a2a; border: 1px solid #444; color: white;
-    width: 45px; height: 45px; border-radius: 8px; font-size: 20px;
+    background: #2a2a2a; border: 1px solid #444; color: #ccc;
+    width: 45px; height: 45px; border-radius: 8px;
     cursor: pointer; display: flex; align-items: center; justify-content: center;
-    transition: all 0.1s;
+    transition: all 0.1s; margin: 0;
 }
+.tool-btn svg { width: 24px; height: 24px; }
 .tool-btn:active { transform: scale(0.95); }
-.tool-btn.active { background: #4CAF50; border-color: #4CAF50; }
+.tool-btn.active { background: #4CAF50; border-color: #4CAF50; color: white; }
 
 /* --- Rotate Warning --- */
 #rotate-warning {
