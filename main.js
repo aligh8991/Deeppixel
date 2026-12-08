@@ -16,11 +16,20 @@ const keys = {};
 window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
 window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-// Mouse Wheel Zoom
+// Time Controls Logic
+document.querySelectorAll('.time-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        gameState.timeScale = parseFloat(btn.dataset.speed);
+    });
+});
+
+// Mouse Wheel Zoom (Smooth)
 window.addEventListener('wheel', e => {
     if (!gameState.isRunning) return;
     e.preventDefault();
-    const zoomFactor = 1.15;
+    const zoomFactor = 1.1;
     if (e.deltaY < 0) targetCamera.zoom = Math.min(targetCamera.zoom * zoomFactor, camera.maxZoom);
     else targetCamera.zoom = Math.max(targetCamera.zoom / zoomFactor, camera.minZoom);
 }, { passive: false });
@@ -32,6 +41,7 @@ function getPinchDistance(touches) {
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
 }
+
 canvas.addEventListener('touchstart', e => {
     if (!gameState.isRunning) return;
     if (e.touches.length === 1) {
@@ -71,35 +81,27 @@ canvas.addEventListener('touchend', e => {
     }
 });
 
-// --- God Mode Toolbar Logic ---
+// Toolbar Logic
 document.querySelectorAll('.tool-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-        // Remove active class from all buttons
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-        // Add active class to clicked button
         btn.classList.add('active');
         gameState.activeTool = btn.dataset.tool;
     });
 });
 
-// God Mode: Click/Tap on Canvas to apply tool
 canvas.addEventListener('click', (e) => {
     if (!gameState.isRunning) return;
-    
-    // Convert screen coordinates to world coordinates
     const rect = canvas.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
-    
     const worldX = Math.floor((-camera.x + screenX) / camera.zoom);
     const worldY = Math.floor((-camera.y + screenY) / camera.zoom);
-
     applyTool(worldX, worldY);
 });
 
 function applyTool(x, y) {
     if (x < 0 || x >= gameState.mapWidth || y < 0 || y >= gameState.mapHeight) return;
-
     const idx = y * gameState.mapWidth + x;
     const currentTerrain = gameState.mapData[idx];
 
@@ -119,47 +121,57 @@ function applyTool(x, y) {
             }
             break;
         case 'spawn_unit':
-            const newUnit = new Unit(x, y);
-            gameState.units.push(newUnit);
+            gameState.units.push(new Unit(x, y));
             document.getElementById('unit-count').innerText = `Units: ${gameState.units.length}`;
-            break;
-        case 'inspect':
-            // Placeholder for inspect tool
             break;
     }
 }
 
-// --- PROCEDURAL SPRITE GENERATION ---
+// --- GRAPHICS GENERATION ---
 function generateSprites() {
-    // 1. Generate Unit Sprite (8x8 pixel art style)
+    // 16x16 Detailed Unit Sprite
     const unitCanvas = document.createElement('canvas');
-    unitCanvas.width = 8; unitCanvas.height = 8;
+    unitCanvas.width = 16; unitCanvas.height = 16;
     const uCtx = unitCanvas.getContext('2d');
-    // Head
-    uCtx.fillStyle = '#f4c542'; // Skin tone
-    uCtx.fillRect(2, 1, 4, 3); 
-    // Body
-    uCtx.fillStyle = '#3498db'; // Blue shirt
-    uCtx.fillRect(2, 4, 4, 3);
-    // Legs
-    uCtx.fillStyle = '#2c3e50'; // Dark pants
-    uCtx.fillRect(2, 7, 1, 1);
-    uCtx.fillRect(5, 7, 1, 1);
+    uCtx.fillStyle = '#f4c542'; uCtx.fillRect(5, 2, 6, 6); // Head
+    uCtx.fillStyle = '#3498db'; uCtx.fillRect(4, 8, 8, 6); // Body
+    uCtx.fillStyle = '#2c3e50'; uCtx.fillRect(5, 14, 2, 2); // Left leg
+    uCtx.fillRect(9, 14, 2, 2); // Right leg
     gameState.spriteUnit = unitCanvas;
+}
 
-    // 2. Generate Tree Sprite (8x8 pixel art style)
-    const treeCanvas = document.createElement('canvas');
-    treeCanvas.width = 8; treeCanvas.height = 8;
-    const tCtx = treeCanvas.getContext('2d');
-    // Trunk
-    tCtx.fillStyle = '#4a3b2c';
-    tCtx.fillRect(3, 5, 2, 3);
-    // Canopy
-    tCtx.fillStyle = '#1b421b';
-    tCtx.beginPath();
-    tCtx.arc(4, 3, 3, 0, Math.PI * 2);
-    tCtx.fill();
-    gameState.spriteTree = treeCanvas;
+function drawTileOnOffscreen(x, y, terrain) {
+    const scale = gameState.TILE_SCALE;
+    const cx = x * scale;
+    const cy = y * scale;
+    const ctx = gameState.offscreenCtx;
+
+    // Base Color
+    ctx.fillStyle = COLORS[terrain];
+    ctx.fillRect(cx, cy, scale, scale);
+
+    // Details
+    if (terrain === TERRAIN.FOREST) {
+        ctx.fillStyle = COLORS['TREE_TRUNK'];
+        ctx.fillRect(cx + scale/2 - 1, cy + scale/2, 2, scale/2);
+        ctx.fillStyle = COLORS['TREE_CANOPY'];
+        ctx.beginPath();
+        ctx.arc(cx + scale/2, cy + scale/2 - 2, scale/2, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (terrain === TERRAIN.MOUNTAIN) {
+        ctx.fillStyle = COLORS['MTN_PEAK'];
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + scale);
+        ctx.lineTo(cx + scale/2, cy);
+        ctx.lineTo(cx + scale, cy + scale);
+        ctx.fill();
+    } else if (terrain === TERRAIN.GRASS) {
+        // Add subtle dots for texture
+        if (Math.random() > 0.5) {
+            ctx.fillStyle = '#4a7c36';
+            ctx.fillRect(cx + 2, cy + 2, 2, 2);
+        }
+    }
 }
 
 // --- MAP GENERATION ---
@@ -167,96 +179,70 @@ function generateMap(size, type) {
     gameState.mapWidth = size; gameState.mapHeight = size;
     gameState.mapData = new Uint8Array(size * size);
     const perlin = new PerlinNoise();
-    
-    let scale = 0.02;
-    if (type === 'islands') scale = 0.04;
-    if (type === 'continents') scale = 0.015;
-    if (type === 'pangaea') scale = 0.006;
+    let scale = type === 'islands' ? 0.04 : type === 'pangaea' ? 0.006 : 0.015;
 
+    // 1. Generate Data
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
             let noiseVal = (perlin.noise2D(x * scale, y * scale) + 1) / 2;
-            let detailNoise = (perlin.noise2D(x * scale * 4, y * scale * 4) + 1) / 2;
-            noiseVal = (noiseVal * 0.75) + (detailNoise * 0.25);
+            let detail = (perlin.noise2D(x * scale * 4, y * scale * 4) + 1) / 2;
+            noiseVal = (noiseVal * 0.75) + (detail * 0.25);
 
-            let terrainType = TERRAIN.DEEP_WATER;
-            if (noiseVal < 0.35) terrainType = TERRAIN.DEEP_WATER;
-            else if (noiseVal < 0.4) terrainType = TERRAIN.SHALLOW_WATER;
-            else if (noiseVal < 0.45) terrainType = TERRAIN.SAND;
-            else if (noiseVal < 0.7) terrainType = TERRAIN.GRASS;
-            else if (noiseVal < 0.85) terrainType = TERRAIN.FOREST;
-            else if (noiseVal < 0.95) terrainType = TERRAIN.MOUNTAIN;
-            else terrainType = TERRAIN.SNOW;
+            let t = TERRAIN.DEEP_WATER;
+            if (noiseVal >= 0.85) t = TERRAIN.MOUNTAIN;
+            else if (noiseVal >= 0.7) t = TERRAIN.FOREST;
+            else if (noiseVal >= 0.45) t = TERRAIN.GRASS;
+            else if (noiseVal >= 0.4) t = TERRAIN.SAND;
+            else if (noiseVal >= 0.35) t = TERRAIN.SHALLOW_WATER;
 
-            gameState.mapData[y * size + x] = terrainType;
+            gameState.mapData[y * size + x] = t;
         }
     }
 
-    // Offscreen Canvas
+    // 2. Create High-Res Offscreen Canvas
+    const TILE_SCALE = gameState.TILE_SCALE;
     gameState.offscreenCanvas = document.createElement('canvas');
-    gameState.offscreenCanvas.width = size;
-    gameState.offscreenCanvas.height = size;
+    gameState.offscreenCanvas.width = size * TILE_SCALE;
+    gameState.offscreenCanvas.height = size * TILE_SCALE;
     gameState.offscreenCtx = gameState.offscreenCanvas.getContext('2d');
 
-    // Render initial map
+    // 3. Draw Map to Offscreen
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
             drawTileOnOffscreen(x, y, gameState.mapData[y * size + x]);
         }
     }
 
-    // Find Base
+    // 4. Find Base & Draw
     gameState.baseX = Math.floor(size / 2);
     gameState.baseY = Math.floor(size / 2);
     while (gameState.mapData[gameState.baseY * size + gameState.baseX] < TERRAIN.SAND) {
         gameState.baseX++; gameState.baseY++;
     }
     
-    // Draw Base Structure
+    const bx = gameState.baseX * TILE_SCALE;
+    const by = gameState.baseY * TILE_SCALE;
     gameState.offscreenCtx.fillStyle = COLORS['BASE'];
-    gameState.offscreenCtx.fillRect(gameState.baseX - 1, gameState.baseY - 1, 3, 3);
+    gameState.offscreenCtx.fillRect(bx - TILE_SCALE, by - TILE_SCALE, TILE_SCALE * 3, TILE_SCALE * 3);
 
-    // Initialize Village
+    // 5. Initialize Game Entities
+    generateSprites();
     gameState.village = new Village(gameState.baseX, gameState.baseY);
     gameState.units = []; 
-    
-    // Spawn the initial 10 units
     for (let i = 0; i < 10; i++) {
         gameState.units.push(new Unit(gameState.baseX, gameState.baseY));
         gameState.village.population++;
     }
     document.getElementById('unit-count').innerText = `Units: ${gameState.units.length}`;
 
-    // Generate Sprites
-    generateSprites();
-
-    // Center Camera
+    // 6. Center Camera
     targetCamera.x = (canvas.width / 2) - (gameState.baseX * targetCamera.zoom);
     targetCamera.y = (canvas.height / 2) - (gameState.baseY * targetCamera.zoom);
     camera.x = targetCamera.x; camera.y = targetCamera.y; camera.zoom = targetCamera.zoom;
 }
 
-// Helper to draw a single tile on the offscreen canvas (used for terrain editing)
-function drawTileOnOffscreen(x, y, terrain) {
-    gameState.offscreenCtx.fillStyle = COLORS[terrain];
-    gameState.offscreenCtx.fillRect(x, y, 1, 1);
-
-    if (terrain === TERRAIN.FOREST) {
-        if (gameState.spriteTree) {
-            // Draw the tree sprite, centered on the tile
-            gameState.offscreenCtx.drawImage(gameState.spriteTree, x - 0.5, y - 0.5, 2, 2);
-        } else {
-            gameState.offscreenCtx.fillStyle = COLORS['TREE_CANOPY'];
-            gameState.offscreenCtx.fillRect(x + 0.2, y + 0.2, 0.6, 0.6);
-        }
-    } else if (terrain === TERRAIN.MOUNTAIN) {
-        gameState.offscreenCtx.fillStyle = COLORS['MTN_PEAK'];
-        gameState.offscreenCtx.fillRect(x + 0.3, y + 0.3, 0.4, 0.4);
-    }
-}
-
 // --- GAME LOOP ---
-let frameCount = 0;
+let lastTime = 0;
 
 function clampCamera() {
     const mapPixelWidth = gameState.mapWidth * camera.zoom;
@@ -277,8 +263,20 @@ function clampCamera() {
     }
 }
 
-function gameLoop() {
+function gameLoop(timestamp) {
     if (!gameState.isRunning) return;
+    if (!lastTime) lastTime = timestamp;
+    
+    // Delta Time (dt): Normalized to 60fps.
+    // If the screen runs at 120fps, dt is 0.5. If 30fps, dt is 2.
+    let dt = (timestamp - lastTime) / 16.666; 
+    lastTime = timestamp;
+    
+    // Cap dt to prevent huge jumps if tab was inactive
+    dt = Math.min(dt, 3);
+
+    // Apply Time Scale to Simulation
+    const simDt = dt * gameState.timeScale;
 
     // Keyboard movement
     let moveSpeed = 6;
@@ -289,21 +287,25 @@ function gameLoop() {
 
     clampCamera();
 
-    // Lerp Camera
-    camera.x += (targetCamera.x - camera.x) * 0.15;
-    camera.y += (targetCamera.y - camera.y) * 0.15;
-    camera.zoom += (targetCamera.zoom - camera.zoom) * 0.15;
+    // Camera Lerp (Exponential for smoother feel)
+    const zoomLerp = 0.15;
+    const panLerp = 0.2;
+    camera.x += (targetCamera.x - camera.x) * panLerp;
+    camera.y += (targetCamera.y - camera.y) * panLerp;
+    camera.zoom += (targetCamera.zoom - camera.zoom) * zoomLerp;
 
-    // Update Village
-    if (gameState.village) {
-        gameState.village.update();
-    }
-
-    // Update AI
-    for (let i = 0; i < 50; i++) {
-        if (gameState.units.length === 0) break;
-        const unitIndex = (frameCount * 50 + i) % gameState.units.length;
-        gameState.units[unitIndex].update();
+    // Update Simulation
+    if (gameState.village) gameState.village.update(simDt);
+    
+    // Update AI (Run a batch of units per frame)
+    // If time scale is high, update more units per frame so they don't lag behind
+    const unitsPerFrame = Math.min(100, Math.floor(50 * gameState.timeScale));
+    if (unitsPerFrame > 0) {
+        for (let i = 0; i < unitsPerFrame; i++) {
+            if (gameState.units.length === 0) break;
+            const idx = (frameCount * unitsPerFrame + i) % gameState.units.length;
+            gameState.units[idx].update(simDt);
+        }
     }
     frameCount++;
 
@@ -315,13 +317,13 @@ function gameLoop() {
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.zoom, camera.zoom);
 
-    // 1. Draw Map
-    ctx.drawImage(gameState.offscreenCanvas, 0, 0);
+    // Draw Map (scaled down from the high-res offscreen canvas)
+    ctx.drawImage(gameState.offscreenCanvas, 0, 0, gameState.mapWidth, gameState.mapHeight);
 
-    // 2. Draw Units
+    // Draw Units
     const viewLeft = -camera.x / camera.zoom;
-    const viewTop = -camera.y / camera.zoom;
     const viewRight = viewLeft + (canvas.width / camera.zoom);
+    const viewTop = -camera.y / camera.zoom;
     const viewBottom = viewTop + (canvas.height / camera.zoom);
 
     for (let unit of gameState.units) {
@@ -338,11 +340,9 @@ function gameLoop() {
 function startGame(size, type) {
     document.getElementById('ui-overlay').style.display = 'none';
     document.getElementById('hud').style.display = 'flex';
+    document.getElementById('time-controls').style.display = 'flex';
     document.getElementById('god-toolbar').style.display = 'flex';
     
-    // Set default active tool
-    document.querySelector('[data-tool="inspect"]').classList.add('active');
-
     ctx.fillStyle = 'white';
     ctx.font = '16px Courier New';
     ctx.textAlign = 'center';
