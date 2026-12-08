@@ -253,12 +253,20 @@ function spawnKingdom(speciesKey, x, y) {
         gameState.units.push(new Unit(x, y, newKingdom));
         newKingdom.population++;
     }
-    drawBuildingOnOffscreen(x, y, color);
+    
+    // Create the initial Town Center building
+    const townCenter = {
+        type: 'House',
+        x: x,
+        y: y,
+        color: color,
+        kingdomId: newKingdom.id
+    };
+    gameState.buildings.push(townCenter);
+    drawBuildingOnOffscreen(townCenter);
 }
 
 // --- GRAPHICS & MAP GENERATION ---
-
-// Helper to parse the 16x16 ASCII
 function createSpriteFromASCII(ascii, palette) {
     const c = document.createElement('canvas');
     c.width = 16; c.height = 16;
@@ -275,40 +283,62 @@ function createSpriteFromASCII(ascii, palette) {
     return c;
 }
 
-// Define the distinct species ASCII art
-// H = Hair/Helmet, S = Skin, C = Cloth (Kingdom color), P = Pants, B = Boots/Beard, W = White
 function generateSpeciesTemplates() {
-    SPECIES.HUMAN.ascii = [
+    SPECIES.HUMAN.palette = { 'H': '#4a3b2c', 'S': '#f4c542', 'C': '#ffffff', 'P': '#2c3e50', 'B': '#111' };
+    SPECIES.HUMAN.male = [
         "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ", "    SSSSSSS     ",
         "     SSSSS      ", "    CCCCCCC     ", "   CCCCCCCCC    ", "   CCCCCCCCC    ",
         "   CCCCCCCCC    ", "    PPPPPPP     ", "    PPP PPP     ", "    PPP PPP     ",
         "    PPP PPP     ", "    BBB BBB     ", "                ", "                "
     ];
-    SPECIES.HUMAN.palette = { 'H': '#4a3b2c', 'S': '#f4c542', 'C': '#ffffff', 'P': '#2c3e50', 'B': '#111' };
+    SPECIES.HUMAN.female = [
+        "    HHHHHHH     ", "   HHHHHHHHH    ", "   HHSSSSSHH    ", "   HHSSSSSHH    ",
+        "    HSSSSSH     ", "    CCCCCCC     ", "   CCCCCCCCC    ", "   CCCCCCCCC    ",
+        "  CCCCCCCCCCC   ", "  CCCCCCCCCCC   ", "   PPPPPPPPP    ", "    PPP PPP     ",
+        "    BBB BBB     ", "                ", "                ", "                "
+    ];
 
-    SPECIES.ORC.ascii = [
+    SPECIES.ORC.palette = { 'H': '#111', 'S': '#4CAF50', 'W': '#f1c40f', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
+    SPECIES.ORC.male = [
         "    HHHHHH      ", "   HHHHHHHH     ", "   HSSSSSSH     ", "   SSSSSSSSS    ",
         "   SS W  W SS   ", "    SSSSSSS     ", "   CCCCCCCCC    ", "  CCCCCCCCCCC   ",
         "  CCCCCCCCCCC   ", "   PPPPPPPPP    ", "   PPP   PPP    ", "  PPP     PPP   ",
         "  BBB     BBB   ", "                ", "                ", "                "
     ];
-    SPECIES.ORC.palette = { 'H': '#111', 'S': '#4CAF50', 'W': '#f1c40f', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
+    SPECIES.ORC.female = [
+        "    HHHHHH      ", "   HHHHHHHH     ", "   HSSSSSSH     ", "   SSSSSSSSS    ",
+        "   SS W  W SS   ", "    SSSSSSS     ", "   CCCCCCCCC    ", "  CCCCCCCCCCC   ",
+        "  CCCCCCCCCCC   ", "  CCCCCCCCCCC   ", "   PPPPPPPPP    ", "    PPP PPP     ",
+        "    BBB BBB     ", "                ", "                ", "                "
+    ];
 
-    SPECIES.ELF.ascii = [
+    SPECIES.ELF.palette = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
+    SPECIES.ELF.male = [
         "       HHH      ", "      HHHHH     ", "     HSSSSSH    ", "    SSSSSSSSS   ",
         "    SSSSSSSSS   ", "     SSSSSSS    ", "    CCCCCCC     ", "   CCCCCCCCC    ",
         "   CCCCCCCCC    ", "    PPPPPPP     ", "    PPP PPP     ", "    PPP PPP     ",
         "    BBB BBB     ", "                ", "                ", "                "
     ];
-    SPECIES.ELF.palette = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
+    SPECIES.ELF.female = [
+        "      HHHHH     ", "     HHHHHHH    ", "    HHSSSSSHH   ", "   HSSSSSSSSSH  ",
+        "   HSSSSSSSSSH  ", "   HHSSSSSSSHH  ", "    CCCCCCC     ", "   CCCCCCCCC    ",
+        "  CCCCCCCCCCC   ", "  CCCCCCCCCCC   ", "   PPPPPPPPP    ", "    PPP PPP     ",
+        "    BBB BBB     ", "                ", "                ", "                "
+    ];
 
-    SPECIES.DWARF.ascii = [
+    SPECIES.DWARF.palette = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
+    SPECIES.DWARF.male = [
         "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ", "    SSSSSSS     ",
         "    BBBBBBB     ", "   BBBBBBBBB    ", "   CCCCCCCCC    ", "  CCCCCCCCCCC   ",
         "   CCCCCCCCC    ", "    PPPPPPP     ", "    PPP PPP     ", "   BBB   BBB    ",
         "                ", "                ", "                ", "                "
     ];
-    SPECIES.DWARF.palette = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
+    SPECIES.DWARF.female = [
+        "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ", "    SSSSSSS     ",
+        "    SSSSSSS     ", "   SSSSSSSSS    ", "   CCCCCCCCC    ", "  CCCCCCCCCCC   ",
+        "  CCCCCCCCCCC   ", "   PPPPPPPPP    ", "    PPP PPP     ", "   BBB   BBB    ",
+        "                ", "                ", "                ", "                "
+    ];
 }
 
 function generateTerrainSprites() {
@@ -353,50 +383,42 @@ function drawTileOnOffscreen(x, y, terrain) {
     }
 }
 
-// NEW: WorldBox-style Building Generator (Pixel Art)
-function drawBuildingOnOffscreen(x, y, kingdomColor) {
+function drawBuildingOnOffscreen(building) {
     const scale = gameState.currentRenderScale;
-    const cx = x * scale;
-    const cy = y * scale;
+    const cx = building.x * scale;
+    const cy = building.y * scale;
     const octx = gameState.offscreenCtx;
-    const size = scale * 3; // 3x3 tile footprint
-
-    // 1. Drop Shadow
-    octx.fillStyle = 'rgba(0,0,0,0.4)';
-    octx.fillRect(cx + 2, cy + 2, size, size);
-
-    // 2. Base / Walls (Stone/Wood texture)
-    octx.fillStyle = '#8b5a2b'; 
-    octx.fillRect(cx, cy, size, size);
+    const size = scale * 3; 
     
-    // Wall vertical planks
-    octx.fillStyle = '#6b4423';
-    for(let i=0; i<size; i+=scale) {
-        octx.fillRect(cx + i, cy, 2, size);
-    }
+    octx.fillStyle = 'rgba(0,0,0,0.5)';
+    octx.fillRect(cx + 4, cy + 4, size, size);
 
-    // 3. Pixel Art Roof (Drawn with horizontal lines instead of smooth triangles)
-    for (let row = 0; row < 8; row++) {
-        const rowWidth = size + (row * 4);
-        const rx = cx + (size/2) - (rowWidth/2);
-        const ry = cy - (row * (scale/2));
+    if (building.type === 'House') {
+        octx.fillStyle = '#8b5a2b';
+        octx.fillRect(cx, cy, size, size);
+        octx.fillStyle = '#6b4423';
+        for(let i=0; i<size; i+=scale) octx.fillRect(cx + i, cy, 2, size);
         
-        octx.fillStyle = kingdomColor;
-        octx.fillRect(rx, ry, rowWidth, scale/2);
+        octx.fillStyle = building.color;
+        octx.fillRect(cx - scale/2, cy - scale/2, size + scale, scale * 1.5);
         
-        // Shading on the right side
         octx.fillStyle = 'rgba(0,0,0,0.3)';
-        octx.fillRect(rx + rowWidth/2, ry, rowWidth/2, scale/2);
-    }
+        octx.fillRect(cx + size/2, cy - scale/2, size/2 + scale/2, scale * 1.5);
 
-    // 4. Door
-    octx.fillStyle = '#222';
-    octx.fillRect(cx + size/2 - scale/2, cy + size - scale*1.5, scale, scale*1.5);
-    
-    // 5. Door Frame (Kingdom Color)
-    octx.strokeStyle = kingdomColor;
-    octx.lineWidth = 2;
-    octx.strokeRect(cx + size/2 - scale/2, cy + size - scale*1.5, scale, scale*1.5);
+        octx.fillStyle = '#111';
+        octx.fillRect(cx + size/2 - scale/2, cy + size - scale*1.5, scale, scale*1.5);
+    } 
+    else if (building.type === 'Farm') {
+        octx.fillStyle = '#5c4033';
+        octx.fillRect(cx, cy, size, size);
+        
+        octx.fillStyle = '#c2b280';
+        for(let i=0; i<size; i+=scale/2) octx.fillRect(cx + i, cy, 2, size);
+        
+        octx.strokeStyle = building.color;
+        octx.lineWidth = 3;
+        octx.strokeRect(cx, cy, size, size);
+    }
 }
 
 function generateMap(size, type) {
@@ -433,13 +455,15 @@ function generateMap(size, type) {
     gameState.offscreenCtx.imageSmoothingEnabled = false;
 
     generateTerrainSprites();
-    generateSpeciesTemplates(); // Loads the unit templates into the SPECIES config
+    generateSpeciesTemplates(); 
 
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
             drawTileOnOffscreen(x, y, gameState.mapData[y * size + x]);
         }
     }
+
+    gameState.buildings = [];
 
     targetCamera.x = (canvas.width / 2) - (size / 2 * targetCamera.zoom);
     targetCamera.y = (canvas.height / 2) - (size / 2 * targetCamera.zoom);
@@ -469,15 +493,18 @@ function updateSimulation(dt) {
     camera.y += (targetCamera.y - camera.y) * 0.2;
     camera.zoom += (targetCamera.zoom - camera.zoom) * 0.15;
 
-    gameState.kingdoms.forEach(k => k.update(dt, gameState.units));
-    
-    const unitsPerFrame = Math.min(100, Math.floor(50 * gameState.timeScale));
-    if (unitsPerFrame > 0) {
-        for (let i = 0; i < unitsPerFrame; i++) {
-            if (gameState.units.length === 0) break;
-            const idx = (frameCount * unitsPerFrame + i) % gameState.units.length;
-            gameState.units[idx].update(dt);
+    gameState.kingdoms.forEach(k => {
+        let oldBuildingsCount = gameState.buildings.length;
+        k.update(dt, gameState.units);
+        
+        if (gameState.buildings.length > oldBuildingsCount) {
+            const newBuilding = gameState.buildings[gameState.buildings.length - 1];
+            drawBuildingOnOffscreen(newBuilding);
         }
+    });
+    
+    for(let i = 0; i < gameState.units.length; i++) {
+        gameState.units[i].update(dt);
     }
     frameCount++;
 }
