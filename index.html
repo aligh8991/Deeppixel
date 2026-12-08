@@ -6,78 +6,81 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>WorldBox Clone - Phase 3</title>
-    <link rel="stylesheet" href="style.css?v=8">
+    <title>God Sim RTS</title>
+    <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
 
-    <div id="rotate-warning">
-        <h2>Please Rotate Your Device</h2>
-        <p>This game is designed for portrait mode.</p>
-    </div>
-
+    <!-- Start Screen -->
     <div id="ui-overlay">
-        <h1>WorldBox Clone</h1>
-        <p>Pixel Art & God Mode</p>
+        <h1>God Sim RTS</h1>
+        <p>Select a map to begin</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
     </div>
 
-    <!-- Top HUD -->
-    <div id="hud" style="display: none;">
-        <div class="hud-stats">
-            <div id="wood-count">Wood: 0</div>
-            <div id="unit-count">Units: 10</div>
-        </div>
-        
-        <!-- Time Controls (SVG) -->
+    <!-- Top Right Controls -->
+    <div id="top-controls" style="display: none;">
+        <button id="toggle-borders" class="icon-btn active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><path d="M9 3v18M15 3v18M3 9h18M3 15h18"></path></svg>
+        </button>
         <div id="time-controls">
-            <button class="time-btn" data-speed="0" title="Pause">
-                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-            </button>
-            <button class="time-btn" data-speed="0.25" title="Slow">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path><rect x="4" y="5" width="2" height="14"></rect></svg>
-            </button>
-            <button class="time-btn active" data-speed="1" title="Normal">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
-            </button>
-            <button class="time-btn" data-speed="3" title="Fast">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l8-7z"></path><path d="M12 5v14l8-7z"></path></svg>
-            </button>
-            <button class="time-btn" data-speed="10" title="Ultra">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5v14l6-7z"></path><path d="M9 5v14l6-7z"></path><path d="M16 5v14l6-7z"></path></svg>
-            </button>
+            <button class="time-btn" data-speed="0"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg></button>
+            <button class="time-btn active" data-speed="1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg></button>
+            <button class="time-btn" data-speed="3"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l8-7z"></path><path d="M12 5v14l8-7z"></path></svg></button>
+            <button class="time-btn" data-speed="10"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5v14l6-7z"></path><path d="M9 5v14l6-7z"></path><path d="M16 5v14l6-7z"></path></svg></button>
+        </div>
+        <button id="menu-btn" class="icon-btn" onclick="location.reload()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+    </div>
+
+    <!-- Kingdom Info Panel (Hidden by default) -->
+    <div id="kingdom-panel" style="display: none;">
+        <div class="kp-header">
+            <span id="kp-name">Kingdom Name</span>
+            <button id="kp-close">&times;</button>
+        </div>
+        <div class="kp-stats">
+            <div id="kp-pop">Pop: 0/0</div>
+            <div id="kp-res">🪵 0 | 🪨 0 | 🍞 0</div>
+        </div>
+    </div>
+
+    <!-- Bottom Toolbar -->
+    <div id="bottom-ui" style="display: none;">
+        <!-- Sub-menus (Slide up above main bar) -->
+        <div id="sub-menu" class="sub-menu">
+            <!-- Dynamically populated by JS based on category -->
         </div>
 
-        <button id="menu-btn" onclick="location.reload()">Menu</button>
+        <!-- Main Categories -->
+        <div id="main-toolbar">
+            <button class="tool-btn active" data-category="pan">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"></path><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"></path><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"></path><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path></svg>
+            </button>
+            <button class="tool-btn" data-category="terrain">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3l4 8 5-5 5 15H2L8 3z"></path></svg>
+            </button>
+            <button class="tool-btn" data-category="nature">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
+            </button>
+            <button class="tool-btn" data-category="factions">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l8-4 8 4v14M9 21v-4a2 2 0 0 1 4 0v4"></path></svg>
+            </button>
+            <button class="tool-btn" data-category="disasters">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c0 0-4 5-4 9a4 4 0 0 0 8 0c0-4-4-9-4-9z"></path></svg>
+            </button>
+        </div>
     </div>
 
-    <!-- God Mode Toolbar (SVG) -->
-    <div id="god-toolbar">
-        <button class="tool-btn active" data-tool="inspect">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        </button>
-        <button class="tool-btn" data-tool="terraform_grass">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        </button>
-        <button class="tool-btn" data-tool="terraform_water">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
-        </button>
-        <button class="tool-btn" data-tool="spawn_tree">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
-        </button>
-        <button class="tool-btn" data-tool="spawn_unit">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        </button>
-    </div>
-
-    <script src="config.js?v=8"></script>
-    <script src="noise.js?v=8"></script>
-    <script src="pathfinding.js?v=8"></script>
-    <script src="unit.js?v=8"></script>
-    <script src="village.js?v=8"></script>
-    <script src="main.js?v=8"></script>
+    <script src="config.js?v=9"></script>
+    <script src="noise.js?v=9"></script>
+    <script src="pathfinding.js?v=9"></script>
+    <script src="kingdom.js?v=9"></script>
+    <script src="unit.js?v=9"></script>
+    <script src="main.js?v=9"></script>
 </body>
 </html>
