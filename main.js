@@ -254,7 +254,6 @@ function spawnKingdom(speciesKey, x, y) {
         newKingdom.population++;
     }
     
-    // Create the initial Town Center building
     const townCenter = {
         type: 'House',
         x: x,
@@ -263,7 +262,6 @@ function spawnKingdom(speciesKey, x, y) {
         kingdomId: newKingdom.id
     };
     gameState.buildings.push(townCenter);
-    drawBuildingOnOffscreen(townCenter);
 }
 
 // --- GRAPHICS & MAP GENERATION ---
@@ -284,6 +282,7 @@ function createSpriteFromASCII(ascii, palette) {
 }
 
 function generateSpeciesTemplates() {
+    // HUMAN
     SPECIES.HUMAN.palette = { 'H': '#4a3b2c', 'S': '#f4c542', 'C': '#ffffff', 'P': '#2c3e50', 'B': '#111' };
     SPECIES.HUMAN.male = [
         "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ", "    SSSSSSS     ",
@@ -298,6 +297,7 @@ function generateSpeciesTemplates() {
         "    BBB BBB     ", "                ", "                ", "                "
     ];
 
+    // ORC
     SPECIES.ORC.palette = { 'H': '#111', 'S': '#4CAF50', 'W': '#f1c40f', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
     SPECIES.ORC.male = [
         "    HHHHHH      ", "   HHHHHHHH     ", "   HSSSSSSH     ", "   SSSSSSSSS    ",
@@ -312,6 +312,7 @@ function generateSpeciesTemplates() {
         "    BBB BBB     ", "                ", "                ", "                "
     ];
 
+    // ELF
     SPECIES.ELF.palette = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
     SPECIES.ELF.male = [
         "       HHH      ", "      HHHHH     ", "     HSSSSSH    ", "    SSSSSSSSS   ",
@@ -326,6 +327,7 @@ function generateSpeciesTemplates() {
         "    BBB BBB     ", "                ", "                ", "                "
     ];
 
+    // DWARF
     SPECIES.DWARF.palette = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
     SPECIES.DWARF.male = [
         "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ", "    SSSSSSS     ",
@@ -383,41 +385,47 @@ function drawTileOnOffscreen(x, y, terrain) {
     }
 }
 
-function drawBuildingOnOffscreen(building) {
-    const scale = gameState.currentRenderScale;
-    const cx = building.x * scale;
-    const cy = building.y * scale;
-    const octx = gameState.offscreenCtx;
-    const size = scale * 3; 
+// BUILDINGS ARE NOW DRAWN DIRECTLY TO THE MAIN CANVAS IN THE RENDER LOOP
+function drawBuildingDirect(ctx, building) {
+    const size = 3; // 3x3 tiles
+    const cx = building.x;
+    const cy = building.y;
     
-    octx.fillStyle = 'rgba(0,0,0,0.5)';
-    octx.fillRect(cx + 4, cy + 4, size, size);
-
     if (building.type === 'House') {
-        octx.fillStyle = '#8b5a2b';
-        octx.fillRect(cx, cy, size, size);
-        octx.fillStyle = '#6b4423';
-        for(let i=0; i<size; i+=scale) octx.fillRect(cx + i, cy, 2, size);
-        
-        octx.fillStyle = building.color;
-        octx.fillRect(cx - scale/2, cy - scale/2, size + scale, scale * 1.5);
-        
-        octx.fillStyle = 'rgba(0,0,0,0.3)';
-        octx.fillRect(cx + size/2, cy - scale/2, size/2 + scale/2, scale * 1.5);
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(cx + 0.2, cy + 0.2, size, size);
 
-        octx.fillStyle = '#111';
-        octx.fillRect(cx + size/2 - scale/2, cy + size - scale*1.5, scale, scale*1.5);
+        // Walls
+        ctx.fillStyle = '#8b5a2b';
+        ctx.fillRect(cx, cy, size, size);
+        
+        // Wall Planks
+        ctx.fillStyle = '#6b4423';
+        for(let i=0; i<size; i++) ctx.fillRect(cx + i, cy, 0.2, size);
+        
+        // Roof
+        ctx.fillStyle = building.color;
+        ctx.fillRect(cx - 0.2, cy - 0.5, size + 0.4, 1.0);
+        
+        // Roof Shading
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(cx + size/2, cy - 0.5, size/2 + 0.2, 1.0);
+
+        // Door
+        ctx.fillStyle = '#111';
+        ctx.fillRect(cx + 1, cy + 1.5, 1, 1.5);
     } 
     else if (building.type === 'Farm') {
-        octx.fillStyle = '#5c4033';
-        octx.fillRect(cx, cy, size, size);
+        ctx.fillStyle = '#5c4033';
+        ctx.fillRect(cx, cy, size, size);
         
-        octx.fillStyle = '#c2b280';
-        for(let i=0; i<size; i+=scale/2) octx.fillRect(cx + i, cy, 2, size);
+        ctx.fillStyle = '#c2b280';
+        for(let i=0; i<size; i+=0.5) ctx.fillRect(cx + i, cy, 0.2, size);
         
-        octx.strokeStyle = building.color;
-        octx.lineWidth = 3;
-        octx.strokeRect(cx, cy, size, size);
+        ctx.strokeStyle = building.color;
+        ctx.lineWidth = 0.2;
+        ctx.strokeRect(cx, cy, size, size);
     }
 }
 
@@ -493,15 +501,7 @@ function updateSimulation(dt) {
     camera.y += (targetCamera.y - camera.y) * 0.2;
     camera.zoom += (targetCamera.zoom - camera.zoom) * 0.15;
 
-    gameState.kingdoms.forEach(k => {
-        let oldBuildingsCount = gameState.buildings.length;
-        k.update(dt, gameState.units);
-        
-        if (gameState.buildings.length > oldBuildingsCount) {
-            const newBuilding = gameState.buildings[gameState.buildings.length - 1];
-            drawBuildingOnOffscreen(newBuilding);
-        }
-    });
+    gameState.kingdoms.forEach(k => k.update(dt, gameState.units));
     
     for(let i = 0; i < gameState.units.length; i++) {
         gameState.units[i].update(dt);
@@ -518,7 +518,13 @@ function render() {
     ctx.scale(camera.zoom, camera.zoom);
     ctx.imageSmoothingEnabled = false;
 
+    // Draw Terrain
     ctx.drawImage(gameState.offscreenCanvas, 0, 0, gameState.mapWidth, gameState.mapHeight);
+
+    // Draw Buildings (Directly to screen so they don't glitch)
+    for (let b of gameState.buildings) {
+        drawBuildingDirect(ctx, b);
+    }
 
     if (gameState.showBorders) {
         gameState.kingdoms.forEach(k => {
