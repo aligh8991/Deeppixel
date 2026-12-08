@@ -6,8 +6,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>WorldBox Clone - Phase 2.7</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <title>WorldBox Clone - Phase 3</title>
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -19,52 +19,65 @@
 
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
-        <p>Phase 2.7: Graphics & Time</p>
+        <p>Pixel Art & God Mode</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
     </div>
 
-    <!-- In-game HUD -->
+    <!-- Top HUD -->
     <div id="hud" style="display: none;">
-        <div id="wood-count">Wood: 0</div>
-        <div id="unit-count">Units: 0</div>
+        <div class="hud-stats">
+            <div id="wood-count">Wood: 0</div>
+            <div id="unit-count">Units: 10</div>
+        </div>
+        
+        <!-- Time Controls (SVG) -->
+        <div id="time-controls">
+            <button class="time-btn" data-speed="0" title="Pause">
+                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+            </button>
+            <button class="time-btn" data-speed="0.25" title="Slow">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path><rect x="4" y="5" width="2" height="14"></rect></svg>
+            </button>
+            <button class="time-btn active" data-speed="1" title="Normal">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+            </button>
+            <button class="time-btn" data-speed="3" title="Fast">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l8-7z"></path><path d="M12 5v14l8-7z"></path></svg>
+            </button>
+            <button class="time-btn" data-speed="10" title="Ultra">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 5v14l6-7z"></path><path d="M9 5v14l6-7z"></path><path d="M16 5v14l6-7z"></path></svg>
+            </button>
+        </div>
+
         <button id="menu-btn" onclick="location.reload()">Menu</button>
     </div>
 
-    <!-- Time Controls -->
-    <div id="time-controls">
-        <button class="time-btn" data-speed="0" title="Pause">⏸</button>
-        <button class="time-btn" data-speed="0.25" title="Slow">🐢</button>
-        <button class="time-btn active" data-speed="1" title="Normal">▶</button>
-        <button class="time-btn" data-speed="3" title="Fast">⏩</button>
-        <button class="time-btn" data-speed="10" title="Ultra">⏩⏩</button>
-    </div>
-
-    <!-- God Mode Toolbar with SVGs -->
+    <!-- God Mode Toolbar (SVG) -->
     <div id="god-toolbar">
         <button class="tool-btn active" data-tool="inspect">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </button>
         <button class="tool-btn" data-tool="terraform_grass">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         </button>
         <button class="tool-btn" data-tool="terraform_water">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
         </button>
         <button class="tool-btn" data-tool="spawn_tree">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
         </button>
         <button class="tool-btn" data-tool="spawn_unit">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         </button>
     </div>
 
-    <script src="config.js?v=6"></script>
-    <script src="noise.js?v=6"></script>
-    <script src="pathfinding.js?v=6"></script>
-    <script src="unit.js?v=6"></script>
-    <script src="village.js?v=6"></script>
-    <script src="main.js?v=6"></script>
+    <script src="config.js?v=8"></script>
+    <script src="noise.js?v=8"></script>
+    <script src="pathfinding.js?v=8"></script>
+    <script src="unit.js?v=8"></script>
+    <script src="village.js?v=8"></script>
+    <script src="main.js?v=8"></script>
 </body>
 </html>
