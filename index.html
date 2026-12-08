@@ -6,8 +6,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>WorldBox Clone - Phase 2.5</title>
-    <link rel="stylesheet" href="style.css?v=5">
+    <title>WorldBox Clone - Phase 2.7</title>
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
@@ -19,11 +19,10 @@
 
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
-        <p>Phase 2.5: God Powers & Villages</p>
+        <p>Phase 2.7: Graphics & Time</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
-        <p style="margin-top: 20px; font-size: 12px; color: #888;">Drag to Pan • Pinch to Zoom</p>
     </div>
 
     <!-- In-game HUD -->
@@ -33,20 +32,39 @@
         <button id="menu-btn" onclick="location.reload()">Menu</button>
     </div>
 
-    <!-- God Mode Toolbar -->
-    <div id="god-toolbar">
-        <button class="tool-btn" data-tool="inspect">🔍</button>
-        <button class="tool-btn" data-tool="terraform_grass">🌿</button>
-        <button class="tool-btn" data-tool="terraform_water">💧</button>
-        <button class="tool-btn" data-tool="spawn_tree">🌳</button>
-        <button class="tool-btn" data-tool="spawn_unit">👤</button>
+    <!-- Time Controls -->
+    <div id="time-controls">
+        <button class="time-btn" data-speed="0" title="Pause">⏸</button>
+        <button class="time-btn" data-speed="0.25" title="Slow">🐢</button>
+        <button class="time-btn active" data-speed="1" title="Normal">▶</button>
+        <button class="time-btn" data-speed="3" title="Fast">⏩</button>
+        <button class="time-btn" data-speed="10" title="Ultra">⏩⏩</button>
     </div>
 
-    <script src="config.js?v=5"></script>
-    <script src="noise.js?v=5"></script>
-    <script src="pathfinding.js?v=5"></script>
-    <script src="unit.js?v=5"></script>
-    <script src="village.js?v=5"></script>
-    <script src="main.js?v=5"></script>
+    <!-- God Mode Toolbar with SVGs -->
+    <div id="god-toolbar">
+        <button class="tool-btn active" data-tool="inspect">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        </button>
+        <button class="tool-btn" data-tool="terraform_grass">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="terraform_water">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="spawn_tree">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-7"/><path d="M12 2L4 12h5v5h6v-5h5L12 2z"/></svg>
+        </button>
+        <button class="tool-btn" data-tool="spawn_unit">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </button>
+    </div>
+
+    <script src="config.js?v=6"></script>
+    <script src="noise.js?v=6"></script>
+    <script src="pathfinding.js?v=6"></script>
+    <script src="unit.js?v=6"></script>
+    <script src="village.js?v=6"></script>
+    <script src="main.js?v=6"></script>
 </body>
 </html>
