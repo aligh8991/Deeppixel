@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>WorldBox Clone - Phase 1</title>
+    <title>WorldBox Clone - Phase 2</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,15 +11,22 @@
 
     <div id="ui-overlay">
         <h1>WorldBox Clone</h1>
-        <p>Select World Type</p>
+        <p>Phase 2: AI & Resources</p>
         <button onclick="startGame(256, 'islands')">Small (Islands)</button>
         <button onclick="startGame(512, 'continents')">Medium (Continents)</button>
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
-        <p style="margin-top: 20px; font-size: 12px; color: #888;">Desktop: WASD to Pan, Scroll to Zoom</p>
-        <p style="font-size: 12px; color: #888;">Mobile: Drag to Pan, Pinch to Zoom</p>
     </div>
 
+    <!-- In-game HUD -->
+    <div id="hud" style="display: none;">
+        <div id="wood-count">Wood: 0</div>
+        <div id="unit-count">Units: 0</div>
+    </div>
+
+    <script src="config.js"></script>
     <script src="noise.js"></script>
+    <script src="pathfinding.js"></script>
+    <script src="unit.js"></script>
     <script src="main.js"></script>
 </body>
 </html>
