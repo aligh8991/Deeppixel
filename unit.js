@@ -12,19 +12,22 @@ class Unit {
         this.moveCooldown = 0;
     }
 
-    update() {
+    update(dt) {
+        // dt is delta time (multiplier based on 60fps and timeScale)
+        if (dt === 0) return; // Paused
+
         switch (this.state) {
             case 'IDLE':
                 this.findTree();
                 break;
             case 'TO_TREE':
-                if (this.moveAlongPath()) {
+                if (this.moveAlongPath(dt)) {
                     this.state = 'CHOPPING';
-                    this.chopTimer = 60; 
+                    this.chopTimer = 1.0; // 1 second
                 }
                 break;
             case 'CHOPPING':
-                this.chopTimer--;
+                this.chopTimer -= (dt / 60); // subtract delta time
                 if (this.chopTimer <= 0) {
                     this.chopTree();
                     this.state = 'TO_BASE';
@@ -32,7 +35,7 @@ class Unit {
                 }
                 break;
             case 'TO_BASE':
-                if (this.moveAlongPath() || this.path.length === 0) {
+                if (this.moveAlongPath(dt) || this.path.length === 0) {
                     gameState.wood++;
                     document.getElementById('wood-count').innerText = `Wood: ${gameState.wood}`;
                     this.state = 'IDLE';
@@ -40,8 +43,9 @@ class Unit {
                 break;
         }
 
-        this.renderX += (this.x - this.renderX) * 0.15;
-        this.renderY += (this.y - this.renderY) * 0.15;
+        // Smooth visual interpolation is independent of simulation speed
+        this.renderX += (this.x - this.renderX) * 0.2;
+        this.renderY += (this.y - this.renderY) * 0.2;
     }
 
     findTree() {
@@ -70,46 +74,38 @@ class Unit {
         if (this.targetTree) {
             const idx = this.targetTree.y * gameState.mapWidth + this.targetTree.x;
             gameState.mapData[idx] = TERRAIN.GRASS;
-            
-            // Redraw the tile on the offscreen canvas
-            gameState.offscreenCtx.fillStyle = COLORS[TERRAIN.GRASS];
-            gameState.offscreenCtx.fillRect(this.targetTree.x, this.targetTree.y, 1, 1);
-            
+            drawTileOnOffscreen(this.targetTree.x, this.targetTree.y, TERRAIN.GRASS);
             this.targetTree = null;
         }
     }
 
-    moveAlongPath() {
+    moveAlongPath(dt) {
         if (this.path.length === 0) return true;
-        if (this.moveCooldown > 0) {
-            this.moveCooldown--;
-        } else {
-            const nextStep = this.path[0];
-            const dx = nextStep.x - this.x;
-            const dy = nextStep.y - this.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
+        
+        // Move 1.5 tiles per second (normalized to 60fps)
+        const speed = 0.025; 
+        const distanceToMove = speed * dt;
 
-            if (dist < 0.1) {
-                this.x = nextStep.x; this.y = nextStep.y;
-                this.path.shift();
-            } else {
-                this.x += (dx / dist) * 0.1;
-                this.y += (dy / dist) * 0.1;
-            }
+        const nextStep = this.path[0];
+        const dx = nextStep.x - this.x;
+        const dy = nextStep.y - this.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist <= distanceToMove) {
+            this.x = nextStep.x; 
+            this.y = nextStep.y;
+            this.path.shift();
+        } else {
+            this.x += (dx / dist) * distanceToMove;
+            this.y += (dy / dist) * distanceToMove;
         }
+        
         return this.path.length === 0;
     }
 
     draw(ctx) {
         if (gameState.spriteUnit) {
-            // Draw the character sprite, centered on its tile
             ctx.drawImage(gameState.spriteUnit, this.renderX - 0.5, this.renderY - 0.5, 1, 1);
-        } else {
-            // Fallback to pixel if sprite fails to load
-            ctx.fillStyle = COLORS['UNIT_OUTLINE'];
-            ctx.fillRect(this.renderX - 0.1, this.renderY - 0.1, 1.2, 1.2);
-            ctx.fillStyle = COLORS['UNIT'];
-            ctx.fillRect(this.renderX, this.renderY, 1, 1);
         }
     }
 }
