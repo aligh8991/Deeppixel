@@ -19,7 +19,6 @@ class Unit {
 
     update(dt) {
         if (dt === 0) return; 
-
         this.isMoving = false;
 
         switch (this.state) {
@@ -47,21 +46,16 @@ class Unit {
                     if (this.kingdom.species.boostType === 'wood' && terrain === this.kingdom.species.boostBiome) woodGained = 20;
                     
                     this.kingdom.wood += woodGained;
-                    if (gameState.selectedKingdomId === this.kingdom.id) updateKingdomUI(this.kingdom);
                     this.state = 'IDLE';
                 }
                 break;
         }
 
-        // Smooth camera-following visual position
         this.renderX += (this.x - this.renderX) * 0.2;
         this.renderY += (this.y - this.renderY) * 0.2;
 
-        if (this.isMoving) {
-            this.walkCycle += dt * 0.4; 
-        } else {
-            this.walkCycle = 0;
-        }
+        if (this.isMoving) this.walkCycle += dt * 0.4; 
+        else this.walkCycle = 0;
     }
 
     findTree() {
@@ -99,7 +93,6 @@ class Unit {
         if (this.path.length === 0) return true;
         this.isMoving = true;
         
-        // Increased speed so they don't look frozen
         const speed = 0.05; 
         const distanceToMove = speed * dt;
 
@@ -123,16 +116,14 @@ class Unit {
         const sprite = this.kingdom.unitSprites[this.gender];
         if (!sprite) return;
         
-        // The walking animation (bobbing up and down)
-        let bob = Math.sin(this.walkCycle * Math.PI) * 0.15;
+        let bob = Math.sin(this.walkCycle * Math.PI) * 0.1;
         
         ctx.save();
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        // DRAW SPRITE LARGER: Scale it up to 1.8x1.8 tiles so details are visible
-        ctx.drawImage(sprite, -0.9, -1.5, 1.8, 1.8);
-        
+        // Draw 1:1 scale to keep them looking like tiny pixel characters
+        ctx.drawImage(sprite, -0.5, -1.0, 1, 1);
         ctx.restore();
     }
 }
