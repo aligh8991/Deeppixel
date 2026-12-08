@@ -8,18 +8,29 @@ class Unit {
         this.state = 'IDLE';
         this.path = [];
         this.targetTree = null;
+        this.enemyTarget = null;
         this.chopTimer = 0;
+        
+        this.health = this.kingdom.species.baseHealth;
+        this.maxHealth = this.kingdom.species.baseHealth;
         
         this.renderX = this.x;
         this.renderY = this.y;
         this.facingRight = true;
         this.walkCycle = 0;
         this.isMoving = false;
+        
+        this.isDead = false;
     }
 
-    update(dt) {
-        if (dt === 0) return; 
+    update(dt, allUnits) {
+        if (dt === 0 || this.isDead) return; 
         this.isMoving = false;
+
+        // Combat Check
+        if (this.state !== 'COMBAT' && this.state !== 'CHOPPING') {
+            this.findEnemy(allUnits);
+        }
 
         switch (this.state) {
             case 'IDLE':
@@ -41,11 +52,40 @@ class Unit {
                 break;
             case 'TO_BASE':
                 if (this.moveAlongPath(dt) || this.path.length === 0) {
-                    let woodGained = 10;
-                    const terrain = gameState.mapData[Math.floor(this.y) * gameState.mapWidth + Math.floor(this.x)];
-                    if (this.kingdom.species.boostType === 'wood' && terrain === this.kingdom.species.boostBiome) woodGained = 20;
-                    
-                    this.kingdom.wood += woodGained;
+                    this.kingdom.wood += 10;
+                    this.state = 'IDLE';
+                }
+                break;
+                
+            // PHASE 3 COMBAT
+            case 'TO_ENEMY':
+                if (!this.enemyTarget || this.enemyTarget.isDead) {
+                    this.state = 'IDLE';
+                    this.enemyTarget = null;
+                    break;
+                }
+                // If close enough, attack
+                const dist = Math.hypot(this.enemyTarget.x - this.x, this.enemyTarget.y - this.y);
+                if (dist < 1.5) {
+                    this.state = 'COMBAT';
+                } else {
+                    // Move towards enemy
+                    this.path = [{x: this.enemyTarget.x, y: this.enemyTarget.y}];
+                    this.moveAlongPath(dt);
+                }
+                break;
+                
+            case 'COMBAT':
+                if (!this.enemyTarget || this.enemyTarget.isDead) {
+                    this.state = 'IDLE';
+                    this.enemyTarget = null;
+                    break;
+                }
+                // Deal damage
+                this.enemyTarget.health -= this.kingdom.species.baseDamage * (dt / 60);
+                if (this.enemyTarget.health <= 0) {
+                    this.enemyTarget.isDead = true;
+                    this.enemyTarget = null;
                     this.state = 'IDLE';
                 }
                 break;
@@ -56,6 +96,19 @@ class Unit {
 
         if (this.isMoving) this.walkCycle += dt * 0.4; 
         else this.walkCycle = 0;
+    }
+
+    findEnemy(allUnits) {
+        for (let other of allUnits) {
+            if (other.kingdom.id !== this.kingdom.id && !other.isDead) {
+                const dist = Math.hypot(other.x - this.x, other.y - this.y);
+                if (dist < 8) { // Aggro range
+                    this.enemyTarget = other;
+                    this.state = 'TO_ENEMY';
+                    return;
+                }
+            }
+        }
     }
 
     findTree() {
@@ -103,7 +156,8 @@ class Unit {
 
         if (dist <= distanceToMove) {
             this.x = nextStep.x; this.y = nextStep.y;
-            this.path.shift();
+            if(this.state === 'TO_ENEMY') this.path = []; // Don't pop if we're chasing
+            else this.path.shift();
         } else {
             this.x += (dx / dist) * distanceToMove;
             this.y += (dy / dist) * distanceToMove;
@@ -113,6 +167,7 @@ class Unit {
     }
 
     draw(ctx) {
+        if (this.isDead) return;
         const sprite = this.kingdom.unitSprites[this.gender];
         if (!sprite) return;
         
@@ -122,8 +177,16 @@ class Unit {
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        // Draw 1:1 scale to keep them looking like tiny pixel characters
         ctx.drawImage(sprite, -0.5, -1.0, 1, 1);
+        
+        // Health bar if damaged
+        if (this.health < this.maxHealth) {
+            ctx.fillStyle = '#f00';
+            ctx.fillRect(-0.5, -1.2, 1, 0.15);
+            ctx.fillStyle = '#0f0';
+            ctx.fillRect(-0.5, -1.2, 1 * (this.health / this.maxHealth), 0.15);
+        }
+        
         ctx.restore();
     }
 }
