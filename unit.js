@@ -3,6 +3,7 @@ class Unit {
         this.x = x + (Math.random() - 0.5) * 2;
         this.y = y + (Math.random() - 0.5) * 2;
         this.kingdom = kingdom; 
+        this.gender = Math.random() > 0.5 ? 'male' : 'female';
         
         this.state = 'IDLE';
         this.path = [];
@@ -12,11 +13,14 @@ class Unit {
         this.renderX = this.x;
         this.renderY = this.y;
         this.facingRight = true;
-        this.animTimer = 0;
+        this.walkCycle = 0;
+        this.isMoving = false;
     }
 
     update(dt) {
         if (dt === 0) return; 
+
+        this.isMoving = false;
 
         switch (this.state) {
             case 'IDLE':
@@ -25,7 +29,7 @@ class Unit {
             case 'TO_TREE':
                 if (this.moveAlongPath(dt)) {
                     this.state = 'CHOPPING';
-                    this.chopTimer = 2.0; // Takes 2 seconds to chop
+                    this.chopTimer = 2.0; 
                 }
                 break;
             case 'CHOPPING':
@@ -49,9 +53,14 @@ class Unit {
                 break;
         }
 
-        this.animTimer += dt;
-        this.renderX += (this.x - this.renderX) * 0.2;
-        this.renderY += (this.y - this.renderY) * 0.2;
+        this.renderX += (this.x - this.renderX) * 0.3;
+        this.renderY += (this.y - this.renderY) * 0.3;
+
+        if (this.isMoving) {
+            this.walkCycle += dt * 0.3; 
+        } else {
+            this.walkCycle = 0;
+        }
     }
 
     findTree() {
@@ -87,9 +96,9 @@ class Unit {
 
     moveAlongPath(dt) {
         if (this.path.length === 0) return true;
+        this.isMoving = true;
         
-        // SLOWED DOWN: Speed is now 0.015 (was 0.03)
-        const speed = 0.015; 
+        const speed = 0.02; 
         const distanceToMove = speed * dt;
 
         const nextStep = this.path[0];
@@ -109,19 +118,16 @@ class Unit {
     }
 
     draw(ctx) {
-        if (!this.kingdom.unitSprite) return;
+        const sprite = this.kingdom.unitSprites[this.gender];
+        if (!sprite) return;
         
-        let bob = 0;
-        if (this.state === 'TO_TREE' || this.state === 'TO_BASE') {
-            bob = Math.sin(this.animTimer * 0.4) * 0.1;
-        }
+        let bob = Math.sin(this.walkCycle * Math.PI) * 0.1;
         
         ctx.save();
         ctx.translate(this.renderX, this.renderY + bob);
         if (!this.facingRight) ctx.scale(-1, 1);
         
-        // Draw the 16x16 sprite. It is scaled to be roughly 1.5 tiles tall so it stands out.
-        ctx.drawImage(this.kingdom.unitSprite, -0.6, -1.2, 1.2, 1.2);
+        ctx.drawImage(sprite, -0.6, -1.2, 1.2, 1.2);
         
         ctx.restore();
     }
