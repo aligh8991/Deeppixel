@@ -12,11 +12,9 @@ const targetCamera = { x: 0, y: 0, zoom: 3 };
 const camera = { x: 0, y: 0, zoom: 3, minZoom: 1, maxZoom: 12 };
 const keys = {};
 
-// --- Input Handling ---
 window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
 window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-// Time Controls Logic
 document.querySelectorAll('.time-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
@@ -25,7 +23,6 @@ document.querySelectorAll('.time-btn').forEach(btn => {
     });
 });
 
-// Mouse Wheel Zoom (Smooth)
 window.addEventListener('wheel', e => {
     if (!gameState.isRunning) return;
     e.preventDefault();
@@ -34,14 +31,13 @@ window.addEventListener('wheel', e => {
     else targetCamera.zoom = Math.max(targetCamera.zoom / zoomFactor, camera.minZoom);
 }, { passive: false });
 
-// Mobile Touch Controls
+// Touch Controls
 let touchState = { isDragging: false, lastX: 0, lastY: 0, initialPinchDistance: 0, initialZoom: 1 };
 function getPinchDistance(touches) {
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
 }
-
 canvas.addEventListener('touchstart', e => {
     if (!gameState.isRunning) return;
     if (e.touches.length === 1) {
@@ -81,7 +77,6 @@ canvas.addEventListener('touchend', e => {
     }
 });
 
-// Toolbar Logic
 document.querySelectorAll('.tool-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
@@ -93,10 +88,8 @@ document.querySelectorAll('.tool-btn').forEach(btn => {
 canvas.addEventListener('click', (e) => {
     if (!gameState.isRunning) return;
     const rect = canvas.getBoundingClientRect();
-    const screenX = e.clientX - rect.left;
-    const screenY = e.clientY - rect.top;
-    const worldX = Math.floor((-camera.x + screenX) / camera.zoom);
-    const worldY = Math.floor((-camera.y + screenY) / camera.zoom);
+    const worldX = Math.floor((-camera.x + (e.clientX - rect.left)) / camera.zoom);
+    const worldY = Math.floor((-camera.y + (e.clientY - rect.top)) / camera.zoom);
     applyTool(worldX, worldY);
 });
 
@@ -127,65 +120,102 @@ function applyTool(x, y) {
     }
 }
 
-// --- GRAPHICS GENERATION ---
+// --- SPRITES & GRAPHICS ---
+function createSpriteFromASCII(ascii, palette) {
+    const c = document.createElement('canvas');
+    c.width = 8; c.height = 8;
+    const sCtx = c.getContext('2d');
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+            const char = ascii[y] ? ascii[y][x] : null;
+            if (char && palette[char]) {
+                sCtx.fillStyle = palette[char];
+                sCtx.fillRect(x, y, 1, 1);
+            }
+        }
+    }
+    return c;
+}
+
 function generateSprites() {
-    // 16x16 Detailed Unit Sprite
-    const unitCanvas = document.createElement('canvas');
-    unitCanvas.width = 16; unitCanvas.height = 16;
-    const uCtx = unitCanvas.getContext('2d');
-    uCtx.fillStyle = '#f4c542'; uCtx.fillRect(5, 2, 6, 6); // Head
-    uCtx.fillStyle = '#3498db'; uCtx.fillRect(4, 8, 8, 6); // Body
-    uCtx.fillStyle = '#2c3e50'; uCtx.fillRect(5, 14, 2, 2); // Left leg
-    uCtx.fillRect(9, 14, 2, 2); // Right leg
-    gameState.spriteUnit = unitCanvas;
+    const unitPalette = { '1': '#f4c542', '2': '#3498db', '3': '#2c3e50' };
+    const treePalette = { '1': '#1b421b', '2': '#4a3b2c', '3': '#2a5c2a' };
+    const mtnPalette  = { '1': '#6b6b6b', '2': '#9e9e9e', '3': '#ffffff' };
+
+    const unitASCII = [
+        "  1111  ",
+        " 111111 ",
+        "  1111  ",
+        "  2222  ",
+        " 222222 ",
+        " 2 22 2 ",
+        "   22   ",
+        "  3  3  "
+    ];
+
+    const treeASCII = [
+        "   33   ",
+        "  3331  ",
+        " 133331 ",
+        " 113331 ",
+        "  1111  ",
+        "   22   ",
+        "   22   ",
+        "  2222  "
+    ];
+
+    const mtnASCII = [
+        "   33   ",
+        "  333   ",
+        " 33331  ",
+        " 33311  ",
+        "333111  ",
+        "331111  ",
+        "311111  ",
+        "1111111 "
+    ];
+
+    gameState.spriteUnit = createSpriteFromASCII(unitASCII, unitPalette);
+    gameState.spriteTree = createSpriteFromASCII(treeASCII, treePalette);
+    gameState.spriteMountain = createSpriteFromASCII(mtnASCII, mtnPalette);
 }
 
 function drawTileOnOffscreen(x, y, terrain) {
-    const scale = gameState.TILE_SCALE;
+    const scale = gameState.currentRenderScale;
     const cx = x * scale;
     const cy = y * scale;
-    const ctx = gameState.offscreenCtx;
+    const octx = gameState.offscreenCtx;
 
-    // Base Color
-    ctx.fillStyle = COLORS[terrain];
-    ctx.fillRect(cx, cy, scale, scale);
+    octx.fillStyle = COLORS[terrain];
+    octx.fillRect(cx, cy, scale, scale);
 
-    // Details
     if (terrain === TERRAIN.FOREST) {
-        ctx.fillStyle = COLORS['TREE_TRUNK'];
-        ctx.fillRect(cx + scale/2 - 1, cy + scale/2, 2, scale/2);
-        ctx.fillStyle = COLORS['TREE_CANOPY'];
-        ctx.beginPath();
-        ctx.arc(cx + scale/2, cy + scale/2 - 2, scale/2, 0, Math.PI * 2);
-        ctx.fill();
+        octx.drawImage(gameState.spriteTree, cx, cy, scale, scale);
     } else if (terrain === TERRAIN.MOUNTAIN) {
-        ctx.fillStyle = COLORS['MTN_PEAK'];
-        ctx.beginPath();
-        ctx.moveTo(cx, cy + scale);
-        ctx.lineTo(cx + scale/2, cy);
-        ctx.lineTo(cx + scale, cy + scale);
-        ctx.fill();
+        octx.drawImage(gameState.spriteMountain, cx, cy, scale, scale);
     } else if (terrain === TERRAIN.GRASS) {
-        // Add subtle dots for texture
-        if (Math.random() > 0.5) {
-            ctx.fillStyle = '#4a7c36';
-            ctx.fillRect(cx + 2, cy + 2, 2, 2);
+        if (Math.random() > 0.7) {
+            octx.fillStyle = '#3d6e2b';
+            octx.fillRect(cx + Math.random()*scale, cy + Math.random()*scale, 2, 2);
+        }
+    } else if (terrain === TERRAIN.DEEP_WATER || terrain === TERRAIN.SHALLOW_WATER) {
+        if (Math.random() > 0.8) {
+            octx.fillStyle = '#5a9cb5';
+            octx.fillRect(cx + 2, cy + 4, 4, 1);
         }
     }
 }
 
-// --- MAP GENERATION ---
 function generateMap(size, type) {
     gameState.mapWidth = size; gameState.mapHeight = size;
     gameState.mapData = new Uint8Array(size * size);
     const perlin = new PerlinNoise();
-    let scale = type === 'islands' ? 0.04 : type === 'pangaea' ? 0.006 : 0.015;
+    let noiseScale = type === 'islands' ? 0.04 : type === 'pangaea' ? 0.006 : 0.015;
 
-    // 1. Generate Data
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-            let noiseVal = (perlin.noise2D(x * scale, y * scale) + 1) / 2;
-            let detail = (perlin.noise2D(x * scale * 4, y * scale * 4) + 1) / 2;
+            let noiseVal = (perlin.noise2D(x * noiseScale, y * noiseScale) + 1) / 2;
+            let detail = (perlin.noise2D(x * noiseScale * 4, y * noiseScale * 4) + 1) / 2;
             noiseVal = (noiseVal * 0.75) + (detail * 0.25);
 
             let t = TERRAIN.DEEP_WATER;
@@ -199,34 +229,43 @@ function generateMap(size, type) {
         }
     }
 
-    // 2. Create High-Res Offscreen Canvas
-    const TILE_SCALE = gameState.TILE_SCALE;
-    gameState.offscreenCanvas = document.createElement('canvas');
-    gameState.offscreenCanvas.width = size * TILE_SCALE;
-    gameState.offscreenCanvas.height = size * TILE_SCALE;
-    gameState.offscreenCtx = gameState.offscreenCanvas.getContext('2d');
+    // --- FIX: DYNAMIC RENDER SCALE ---
+    // A 1024x1024 map at 8x scale is 8192x8192, which crashes mobile.
+    // We cap the offscreen canvas at 2048x2048 max.
+    let renderScale = 8;
+    if (size * renderScale > 2048) {
+        renderScale = Math.floor(2048 / size); 
+    }
+    gameState.currentRenderScale = renderScale;
 
-    // 3. Draw Map to Offscreen
+    gameState.offscreenCanvas = document.createElement('canvas');
+    gameState.offscreenCanvas.width = size * renderScale;
+    gameState.offscreenCanvas.height = size * renderScale;
+    gameState.offscreenCtx = gameState.offscreenCanvas.getContext('2d');
+    gameState.offscreenCtx.imageSmoothingEnabled = false;
+
+    generateSprites();
+
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
             drawTileOnOffscreen(x, y, gameState.mapData[y * size + x]);
         }
     }
 
-    // 4. Find Base & Draw
+    // Find Base
     gameState.baseX = Math.floor(size / 2);
     gameState.baseY = Math.floor(size / 2);
     while (gameState.mapData[gameState.baseY * size + gameState.baseX] < TERRAIN.SAND) {
         gameState.baseX++; gameState.baseY++;
     }
     
-    const bx = gameState.baseX * TILE_SCALE;
-    const by = gameState.baseY * TILE_SCALE;
+    const bx = gameState.baseX * renderScale;
+    const by = gameState.baseY * renderScale;
     gameState.offscreenCtx.fillStyle = COLORS['BASE'];
-    gameState.offscreenCtx.fillRect(bx - TILE_SCALE, by - TILE_SCALE, TILE_SCALE * 3, TILE_SCALE * 3);
+    gameState.offscreenCtx.fillRect(bx - renderScale, by - renderScale, renderScale * 3, renderScale * 3);
+    gameState.offscreenCtx.fillStyle = '#000';
+    gameState.offscreenCtx.fillRect(bx - 2, by - 2, 4, 4);
 
-    // 5. Initialize Game Entities
-    generateSprites();
     gameState.village = new Village(gameState.baseX, gameState.baseY);
     gameState.units = []; 
     for (let i = 0; i < 10; i++) {
@@ -235,14 +274,13 @@ function generateMap(size, type) {
     }
     document.getElementById('unit-count').innerText = `Units: ${gameState.units.length}`;
 
-    // 6. Center Camera
     targetCamera.x = (canvas.width / 2) - (gameState.baseX * targetCamera.zoom);
     targetCamera.y = (canvas.height / 2) - (gameState.baseY * targetCamera.zoom);
     camera.x = targetCamera.x; camera.y = targetCamera.y; camera.zoom = targetCamera.zoom;
 }
 
-// --- GAME LOOP ---
 let lastTime = 0;
+let frameCount = 0;
 
 function clampCamera() {
     const mapPixelWidth = gameState.mapWidth * camera.zoom;
@@ -267,18 +305,12 @@ function gameLoop(timestamp) {
     if (!gameState.isRunning) return;
     if (!lastTime) lastTime = timestamp;
     
-    // Delta Time (dt): Normalized to 60fps.
-    // If the screen runs at 120fps, dt is 0.5. If 30fps, dt is 2.
     let dt = (timestamp - lastTime) / 16.666; 
     lastTime = timestamp;
-    
-    // Cap dt to prevent huge jumps if tab was inactive
     dt = Math.min(dt, 3);
 
-    // Apply Time Scale to Simulation
     const simDt = dt * gameState.timeScale;
 
-    // Keyboard movement
     let moveSpeed = 6;
     if (keys['w'] || keys['arrowup']) targetCamera.y += moveSpeed / camera.zoom;
     if (keys['s'] || keys['arrowdown']) targetCamera.y -= moveSpeed / camera.zoom;
@@ -287,18 +319,12 @@ function gameLoop(timestamp) {
 
     clampCamera();
 
-    // Camera Lerp (Exponential for smoother feel)
-    const zoomLerp = 0.15;
-    const panLerp = 0.2;
-    camera.x += (targetCamera.x - camera.x) * panLerp;
-    camera.y += (targetCamera.y - camera.y) * panLerp;
-    camera.zoom += (targetCamera.zoom - camera.zoom) * zoomLerp;
+    camera.x += (targetCamera.x - camera.x) * 0.2;
+    camera.y += (targetCamera.y - camera.y) * 0.2;
+    camera.zoom += (targetCamera.zoom - camera.zoom) * 0.15;
 
-    // Update Simulation
     if (gameState.village) gameState.village.update(simDt);
     
-    // Update AI (Run a batch of units per frame)
-    // If time scale is high, update more units per frame so they don't lag behind
     const unitsPerFrame = Math.min(100, Math.floor(50 * gameState.timeScale));
     if (unitsPerFrame > 0) {
         for (let i = 0; i < unitsPerFrame; i++) {
@@ -316,11 +342,11 @@ function gameLoop(timestamp) {
     ctx.save();
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.zoom, camera.zoom);
+    
+    ctx.imageSmoothingEnabled = false; // Keep pixel art crisp
 
-    // Draw Map (scaled down from the high-res offscreen canvas)
     ctx.drawImage(gameState.offscreenCanvas, 0, 0, gameState.mapWidth, gameState.mapHeight);
 
-    // Draw Units
     const viewLeft = -camera.x / camera.zoom;
     const viewRight = viewLeft + (canvas.width / camera.zoom);
     const viewTop = -camera.y / camera.zoom;
@@ -340,7 +366,6 @@ function gameLoop(timestamp) {
 function startGame(size, type) {
     document.getElementById('ui-overlay').style.display = 'none';
     document.getElementById('hud').style.display = 'flex';
-    document.getElementById('time-controls').style.display = 'flex';
     document.getElementById('god-toolbar').style.display = 'flex';
     
     ctx.fillStyle = 'white';
@@ -348,9 +373,10 @@ function startGame(size, type) {
     ctx.textAlign = 'center';
     ctx.fillText('Generating World...', canvas.width / 2, canvas.height / 2);
     
+    // Give the browser a moment to draw the text before the heavy generation starts
     setTimeout(() => {
         generateMap(size, type);
         gameState.isRunning = true;
         requestAnimationFrame(gameLoop);
-    }, 50);
+    }, 100);
 }
