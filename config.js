@@ -4,12 +4,10 @@ const TERRAIN = {
 };
 
 const COLORS = {
-    [TERRAIN.DEEP_WATER]: '#2e4a76', [TERRAIN.SHALLOW_WATER]: '#3e7cb1', 
-    [TERRAIN.SAND]: '#e8d8a6', [TERRAIN.GRASS]: '#5c9e48', 
+    [TERRAIN.DEEP_WATER]: '#1e3a5f', [TERRAIN.SHALLOW_WATER]: '#2a528a', 
+    [TERRAIN.SAND]: '#e3d5a5', [TERRAIN.GRASS]: '#4a7c36', 
     [TERRAIN.FOREST]: '#2a5c2a', [TERRAIN.MOUNTAIN]: '#6b6b6b', 
-    [TERRAIN.SNOW]: '#ffffff',
-    'TREE_CANOPY': '#1b421b', 'TREE_TRUNK': '#4a3b2c', 'MTN_PEAK': '#9e9e9e',
-    'UNIT': '#ffca28', 'UNIT_OUTLINE': '#000000', 'BASE': '#d32f2f'  
+    [TERRAIN.SNOW]: '#ffffff', 'BASE': '#d32f2f'  
 };
 
 const gameState = {
@@ -20,11 +18,11 @@ const gameState = {
     village: null,
     baseX: 0, baseY: 0,
     activeTool: 'inspect',
-    timeScale: 1, // 0 = pause, 1 = normal, 10 = ultra fast
+    timeScale: 1, 
     
-    // Graphics: We draw the map at 4x scale for crisp pixel art
-    TILE_SCALE: 4, 
-
-    spriteUnit: null,
-    spriteTree: null
+    // This prevents canvas crashes on large maps
+    currentRenderScale: 4, 
+    hoverX: -1, hoverY: -1, 
+    
+    spriteUnit: null, spriteTree: null, spriteMountain: null
 };
