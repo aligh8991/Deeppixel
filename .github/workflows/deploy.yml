@@ -2,14 +2,15 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches:
-      - main  # Change this to 'master' if your main branch is named master
+    branches: ["main"] # Change to "master" if that's your default branch
 
+# Set permissions for the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# Allow only one concurrent deployment
 concurrency:
   group: "pages"
   cancel-in-progress: true
@@ -30,7 +31,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.' # Uploads everything in the root folder
+          # This is the crucial part: upload the entire repo folder as the artifact
+          path: '.'
 
       - name: Deploy to GitHub Pages
         id: deployment
