@@ -1,24 +1,110 @@
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { overflow: hidden; background-color: #111; font-family: 'Courier New', Courier, monospace; color: white; }
-#gameCanvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; touch-action: none; }
-
-#ui-overlay {
-    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    background: rgba(0, 0, 0, 0.9); padding: 30px; border-radius: 10px;
-    text-align: center; border: 2px solid #555; width: 90%; max-width: 400px; z-index: 10;
+* { 
+    margin: 0; 
+    padding: 0; 
+    box-sizing: border-box; 
 }
-h1 { margin-bottom: 10px; } p { margin-bottom: 20px; }
+
+body { 
+    overflow: hidden; 
+    background-color: #111; 
+    font-family: 'Courier New', Courier, monospace; 
+    color: white; 
+    /* Prevents scrolling and bouncing on mobile */
+    position: fixed;
+    width: 100%;
+    height: 100%;
+}
+
+#gameCanvas { 
+    display: block; 
+    width: 100vw; 
+    height: 100dvh; /* Dynamic viewport height for mobile browsers */
+    image-rendering: pixelated; 
+    touch-action: none; 
+}
+
+/* --- UI Overlay (Start Menu) --- */
+#ui-overlay {
+    position: absolute; 
+    top: 50%; 
+    left: 50%; 
+    transform: translate(-50%, -50%);
+    background: rgba(0, 0, 0, 0.95); 
+    padding: 30px 20px; 
+    border-radius: 15px;
+    text-align: center; 
+    border: 2px solid #555; 
+    width: 90%; 
+    max-width: 350px; 
+    z-index: 10;
+}
+h1 { margin-bottom: 10px; font-size: 24px; } 
+p { margin-bottom: 20px; font-size: 14px; color: #aaa; }
 
 button {
-    display: block; width: 100%; margin: 10px auto; padding: 15px;
-    background: #333; color: white; border: 1px solid #666; cursor: pointer;
-    font-family: inherit; font-weight: bold; font-size: 16px; border-radius: 5px;
+    display: block; 
+    width: 100%; 
+    margin: 12px auto; 
+    padding: 16px;
+    background: #333; 
+    color: white; 
+    border: 1px solid #666; 
+    cursor: pointer;
+    font-family: inherit; 
+    font-weight: bold; 
+    font-size: 16px; 
+    border-radius: 8px;
+    transition: background 0.1s;
 }
-button:hover { background: #555; }
+button:active { background: #555; }
 
-/* In-Game HUD */
+/* --- In-Game HUD --- */
 #hud {
-    position: absolute; top: 10px; left: 10px; background: rgba(0, 0, 0, 0.7);
-    padding: 10px; border-radius: 5px; border: 1px solid #444; pointer-events: none;
+    position: absolute; 
+    top: 15px; 
+    left: 15px; 
+    right: 15px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
 }
-#hud div { margin-bottom: 5px; font-weight: bold; }
+
+#hud > div {
+    background: rgba(0, 0, 0, 0.8);
+    padding: 8px 12px; 
+    border-radius: 5px; 
+    border: 1px solid #444; 
+    font-weight: bold;
+    font-size: 14px;
+}
+
+#menu-btn {
+    pointer-events: auto;
+    width: auto;
+    margin: 0;
+    padding: 8px 15px;
+    font-size: 14px;
+    background: rgba(200, 50, 50, 0.8);
+    border-radius: 5px;
+}
+
+/* --- Rotate Warning --- */
+#rotate-warning {
+    display: none;
+    position: absolute;
+    top: 0; left: 0; width: 100vw; height: 100dvh;
+    background: #111;
+    z-index: 999;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 20px;
+}
+
+/* Show warning if device is in landscape */
+@media (orientation: landscape) and (max-height: 500px) {
+    #rotate-warning {
+        display: flex;
+    }
+}
