@@ -1,12 +1,11 @@
-// --- MANAGERS.JS ---
 class SimulationManager {
     constructor() {
-        this.kingdoms = new Map(); // id -> KingdomData
-        this.units = [];           // Array of Unit objects
+        this.kingdoms = new Map(); 
+        this.units = [];           
         this.buildings = [];
         this.cultures = new Map();
         
-        this.tickRate = 60; // Fixed simulation tick
+        this.tickRate = 60; 
         this.accumulator = 0;
     }
 
@@ -23,12 +22,10 @@ class SimulationManager {
         kData.capitalY = y;
         this.kingdoms.set(id, kData);
 
-        // Spawn initial units
         for (let i = 0; i < 5; i++) {
             this.spawnUnit(x, y, speciesId, id, cultureId);
         }
         
-        // Spawn Town Center
         this.buildings.push({ type: 'House', x: x, y: y, color: color, kingdomId: id });
         
         return kData;
@@ -45,9 +42,7 @@ class SimulationManager {
         return this.kingdoms.get(id);
     }
 
-    // Find the nearest tree for a unit
     findNearestTree(unit) {
-        // Simplified search for performance
         let bestDist = 9999;
         let bestNode = null;
         const radius = 15;
@@ -70,47 +65,77 @@ class SimulationManager {
         return bestNode;
     }
     
-    // Find nearest enemy based on Kingdom diplomacy
     findNearestEnemy(unit) {
         const myKingdom = this.kingdoms.get(unit.data.kingdomId);
         if (!myKingdom) return null;
 
-        let bestDist = 8; // Aggro range
+        let bestDist = 8; 
         let bestEnemy = null;
 
         for (let other of this.units) {
-            if (other.data.isDead) continue;
-            if (other.data.kingdomId === myKingdom.id) continue;
+            if (other.data.isDead || other.data.kingdomId === myKingdom.id) continue;
             
-            // Check diplomacy (are they enemies?)
-            if (myKingdom.enemies.has(other.data.kingdomId) || Math.random() < 0.1) { // 10% chance to aggro neutrals
-                const dist = Math.hypot(other.data.x - unit.data.x, other.data.y - unit.data.y);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    bestEnemy = other;
-                }
+            const dist = Math.hypot(other.data.x - unit.data.x, other.data.y - unit.data.y);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestEnemy = other;
             }
         }
         return bestEnemy;
     }
 
     update(dt) {
-        // 1. Update Kingdoms
+        // 1. Kingdom Updates
         this.kingdoms.forEach(k => {
-            // Expand territory
-            if (k.territoryRadius < 25) k.territoryRadius += 0.01 * dt;
-            // Generate food/wood passively
+            // Recalculate population accurately based on living units
+            k.population = this.units.filter(u => u.data.kingdomId === k.id && !u.data.isDead).length;
+
+            // Expand territory based on population
+            const targetRadius = Math.min(25, 5 + (k.population * 0.5));
+            if (k.territoryRadius < targetRadius) k.territoryRadius += 0.05 * dt;
+
+            // Passive resource gathering
             k.wood += 0.5 * dt;
             k.stone += 0.2 * dt;
+
+            // AI Building Logic
+            if (!k.currentBuildTask) {
+                if (k.population >= k.maxPopulation && k.wood >= BUILDINGS.HOUSE.costWood) {
+                    k.currentBuildTask = { ...BUILDINGS.HOUSE, progress: 0 };
+                    k.wood -= BUILDINGS.HOUSE.costWood;
+                } else if (k.food < 50 && k.wood >= BUILDINGS.FARM.costWood) {
+                    k.currentBuildTask = { ...BUILDINGS.FARM, progress: 0 };
+                    k.wood -= BUILDINGS.FARM.costWood;
+                }
+            }
+
+            if (k.currentBuildTask) {
+                k.currentBuildTask.progress += 0.05 * dt; // Build speed
+                if (k.currentBuildTask.progress >= k.currentBuildTask.time) {
+                    k.maxPopulation += k.currentBuildTask.popCap || 0;
+                    
+                    // Spawn building near capital
+                    this.buildings.push({
+                        type: k.currentBuildTask.name,
+                        x: k.capitalX + (Math.random() * 8 - 4),
+                        y: k.capitalY + (Math.random() * 8 - 4),
+                        color: k.color,
+                        kingdomId: k.id
+                    });
+                    k.currentBuildTask = null;
+                }
+            }
         });
 
-        // 2. Update Units
+        // 2. Unit Updates
         for (let u of this.units) {
             u.update(dt, this);
         }
 
-        // 3. Cleanup dead
-        this.units = this.units.filter(u => !u.data.isDead);
+        // 3. Cleanup Dead Units
+        if (Math.random() < 0.05) {
+            this.units = this.units.filter(u => !u.data.isDead);
+        }
     }
 }
 
