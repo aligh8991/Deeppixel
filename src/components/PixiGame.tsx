@@ -42,31 +42,39 @@ const PixiGame = () => {
     const scale = 4; 
     const graphics = new PIXI.Graphics();
 
+    // Color Palette for Terrain IDs
+    const colors = {
+      0: 0x1e3a5f, // Deep Water
+      1: 0x2a528a, // Shallow Water
+      2: 0xe3d5a5, // Sand
+      3: 0x4a7c36, // Grass
+      4: 0x2a5c2a, // Forest
+      5: 0x6b6b6b, // Mountain
+      6: 0xffffff  // Snow
+    };
+
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const terrain = mapData[y * size + x];
-        if (terrain === 3) graphics.beginFill(0x4a7c36);
-        else graphics.beginFill(0x1e3a5f);
+        graphics.beginFill(colors[terrain as keyof typeof colors] || 0x000000);
         graphics.drawRect(x * scale, y * scale, scale, scale);
       }
     }
     graphics.endFill();
     worldContainer.addChild(graphics);
 
-    // Center Camera initially
+    // Center Camera
     worldContainer.x = window.innerWidth / 2 - (size * scale) / 2;
     worldContainer.y = window.innerHeight / 2 - (size * scale) / 2;
 
-    // --- CAMERA CONTROLS (Pan & Pinch Zoom) ---
+    // --- CAMERA CONTROLS ---
     const canvas = app.view as HTMLCanvasElement;
-    
     let isDragging = false;
     let lastX = 0;
     let lastY = 0;
     let initialPinchDistance = 0;
     let initialScale = 1;
 
-    // Touch / Pointer Events
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault(); 
       if (e.pointerType === 'touch') {
@@ -94,16 +102,9 @@ const PixiGame = () => {
       }
     });
 
-    // FIXED: Removed 'e' from the parameter list since it's not used
-    canvas.addEventListener('pointerup', () => {
-      isDragging = false;
-    });
+    canvas.addEventListener('pointerup', () => isDragging = false);
+    canvas.addEventListener('pointercancel', () => isDragging = false);
 
-    canvas.addEventListener('pointercancel', () => {
-      isDragging = false;
-    });
-
-    // Desktop Mouse Wheel Zoom
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const zoomFactor = 1.1;
@@ -111,7 +112,6 @@ const PixiGame = () => {
       else worldContainer.scale.set(worldContainer.scale.x / zoomFactor);
     }, { passive: false });
 
-    // Native Touch Events for Mobile Pinch to Zoom
     let touchCache: { x: number, y: number, id: number }[] = [];
 
     canvas.addEventListener('touchstart', (e) => {
@@ -119,7 +119,7 @@ const PixiGame = () => {
       touchCache = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY, id: t.identifier }));
       
       if (e.touches.length === 2) {
-        isDragging = false; // Stop panning while pinching
+        isDragging = false; 
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         initialPinchDistance = Math.sqrt(dx * dx + dy * dy);
@@ -130,7 +130,6 @@ const PixiGame = () => {
     canvas.addEventListener('touchmove', (e) => {
       e.preventDefault();
       
-      // Handle Pinch Zoom
       if (e.touches.length === 2) {
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -140,23 +139,17 @@ const PixiGame = () => {
           const scaleFactor = currentDistance / initialPinchDistance;
           const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 5)); 
           
-          // FIXED: Properly use the pinch center to zoom inwards/outwards
           const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
           const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
 
-          // Calculate the world position of the pinch center BEFORE scaling
           const worldX = (centerX - worldContainer.x) / worldContainer.scale.x;
           const worldY = (centerY - worldContainer.y) / worldContainer.scale.y;
 
-          // Apply the new scale
           worldContainer.scale.set(newScale);
-
-          // Adjust the worldContainer position so the pinch center stays under the fingers
           worldContainer.x = centerX - worldX * newScale;
           worldContainer.y = centerY - worldY * newScale;
         }
       } 
-      // Handle Single Finger Panning
       else if (e.touches.length === 1) {
         const touch = e.touches[0];
         const prevTouch = touchCache.find(t => t.id === touch.identifier);
@@ -169,7 +162,6 @@ const PixiGame = () => {
         }
       }
       
-      // Update cache
       touchCache = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY, id: t.identifier }));
     }, { passive: false });
 
