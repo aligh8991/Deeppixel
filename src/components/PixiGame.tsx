@@ -7,75 +7,65 @@ interface PixiGameProps {
 
 const PixiGame = ({ worker }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const pixiApp = useRef<PIXI.Application | null>(null);
-  
-  // Store unit graphics so we can update them
+  const appRef = useRef<PIXI.Application | null>(null);
+  const worldContainerRef = useRef<PIXI.Container | null>(null);
   const unitGraphics = useRef<Map<number, PIXI.Graphics>>(new Map());
 
+  // 1. Initialize PixiJS Canvas
   useEffect(() => {
+    if (!containerRef.current) return;
+    
     const app = new PIXI.Application({
       resizeTo: window,
       backgroundColor: 0x111111,
       antialias: false,
     });
     
-    if (containerRef.current) {
-      containerRef.current.appendChild(app.view as unknown as Node);
-    }
-    pixiApp.current = app;
-
-    if (!worker) return;
-
-    worker.onmessage = (event) => {
-      if (event.data.type === 'WORLD_GENERATED') {
-        const { size, mapData } = event.data.payload;
-        renderMap(size, mapData, app);
-      }
-
-      if (event.data.type === 'STATE_UPDATE') {
-        const { units } = event.data.payload;
-        updateUnits(units, app);
-      }
-    };
+    containerRef.current.appendChild(app.view as unknown as Node);
+    appRef.current = app;
 
     return () => {
       app.destroy(true, { children: true });
     };
-  }, [worker]);
+  }, []);
 
-  const updateUnits = (units: any[], app: PIXI.Application) => {
-    // Find or create graphics for each unit
-    for (let u of units) {
-      let graphic = unitGraphics.current.get(u.id);
+  // 2. Listen to Worker Messages
+  useEffect(() => {
+    if (!worker || !appRef.current) return;
+    const app = appRef.current;
+
+    worker.onmessage = (event) => {
+      const { type, payload } = event.data;
       
-      if (!graphic) {
-        // Create a new unit representation (a red circle for now)
-        graphic = new PIXI.Graphics();
-        graphic.beginFill(0xff0000);
-        graphic.drawCircle(0, 0, 4); // Radius of 4
-        graphic.endFill();
-        app.stage.addChild(graphic);
-        unitGraphics.current.set(u.id, graphic);
+      if (type === 'WORLD_GENERATED') {
+        renderMap(payload.size, payload.mapData, app);
       }
       
-      // Update position (scale by 4 to match tile size)
-      graphic.x = u.x * 4;
-      graphic.y = u.y * 4;
-    }
-  };
+      if (type === 'STATE_UPDATE') {
+        updateUnits(payload.units);
+      }
+    };
+  }, [worker]);
 
   const renderMap = (size: number, mapData: Uint8Array, app: PIXI.Application) => {
+    // Clear existing map if this is a reload
+    if (worldContainerRef.current) {
+      app.stage.removeChild(worldContainerRef.current);
+      worldContainerRef.current.destroy({ children: true });
+    }
+
     const worldContainer = new PIXI.Container();
     app.stage.addChild(worldContainer);
+    worldContainerRef.current = worldContainer;
 
     const scale = 4; 
     const graphics = new PIXI.Graphics();
-
     const colors = {
       0: 0x1e3a5f, 1: 0x2a528a, 2: 0xe3d5a5, 3: 0x4a7c36, 
       4: 0x2a5c2a, 5: 0x6b6b6b, 6: 0xffffff
     };
 
+    // Draw map tiles
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const terrain = mapData[y * size + x];
@@ -86,17 +76,36 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     graphics.endFill();
     worldContainer.addChild(graphics);
 
-    // IMPORTANT: Add the unit graphics to the worldContainer so they pan/zoom with the map
-    // We'll just add the ones we create to worldContainer instead of app.stage
-    // (I will adjust the updateUnits function to add to worldContainer instead)
-
     // Center Camera
     worldContainer.x = window.innerWidth / 2 - (size * scale) / 2;
     worldContainer.y = window.innerHeight / 2 - (size * scale) / 2;
 
-    // --- CAMERA CONTROLS ---
-    // (Same camera logic as before)
-    const canvas = app.view as HTMLCanvasElement;
+    setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
+  };
+
+  const updateUnits = (units: any[]) => {
+    const wc = worldContainerRef.current;
+    if (!wc) return;
+
+    for (let u of units) {
+      let graphic = unitGraphics.current.get(u.id);
+      
+      if (!graphic) {
+        graphic = new PIXI.Graphics();
+        graphic.beginFill(0xff0000);
+        graphic.drawCircle(0, 0, 4); // Red dots
+        graphic.endFill();
+        wc.addChild(graphic);
+        unitGraphics.current.set(u.id, graphic);
+      }
+      
+      // Move unit to its new position
+      graphic.x = u.x * 4;
+      graphic.y = u.y * 4;
+    }
+  };
+
+  const setupCameraControls = (canvas: HTMLCanvasElement, worldContainer: PIXI.Container) => {
     let isDragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -179,45 +188,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       e.preventDefault();
       if (e.touches.length === 0) touchCache = [];
     }, { passive: false });
-    
-    // Store worldContainer in a ref or app property so updateUnits can access it
-    (app as any).worldContainer = worldContainer;
   };
-
-  // Adjust updateUnits to add graphics to the world container instead of stage
-  const updateUnitsWithContainer = (units: any[], app: PIXI.Application) => {
-    const wc = (app as any).worldContainer;
-    if (!wc) return;
-
-    for (let u of units) {
-      let graphic = unitGraphics.current.get(u.id);
-      if (!graphic) {
-        graphic = new PIXI.Graphics();
-        graphic.beginFill(0xff0000);
-        graphic.drawCircle(0, 0, 4); 
-        graphic.endFill();
-        wc.addChild(graphic);
-        unitGraphics.current.set(u.id, graphic);
-      }
-      graphic.x = u.x * 4;
-      graphic.y = u.y * 4;
-    }
-  };
-
-  // Bind the correct update function
-  useEffect(() => {
-    if (!worker || !pixiApp.current) return;
-    worker.onmessage = (event) => {
-      if (event.data.type === 'WORLD_GENERATED') {
-        const { size, mapData } = event.data.payload;
-        renderMap(size, mapData, pixiApp.current!);
-      }
-      if (event.data.type === 'STATE_UPDATE') {
-        const { units } = event.data.payload;
-        updateUnitsWithContainer(units, pixiApp.current!);
-      }
-    };
-  }, [worker]);
 
   return <div ref={containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />;
 };
