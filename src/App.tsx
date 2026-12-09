@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import PixiGame from './components/PixiGame'
 
 function App() {
@@ -6,22 +6,6 @@ function App() {
   const [isPaused, setIsPaused] = useState(false)
   const [worker, setWorker] = useState<Worker | null>(null) 
   const [kingdomStats, setKingdomStats] = useState<{color: string, wood: number}[]>([])
-
-  useEffect(() => {
-    if (!gameStarted) return;
-
-    const w = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
-    setWorker(w);
-
-    w.onmessage = (event) => {
-      if (event.data.type === 'STATE_UPDATE') {
-        const { kingdoms } = event.data.payload;
-        setKingdomStats(kingdoms.map((k: any) => ({ color: k.color, wood: k.wood })));
-      }
-    };
-
-    return () => w.terminate();
-  }, [gameStarted]);
 
   const togglePause = () => {
     const newPausedState = !isPaused;
@@ -44,8 +28,11 @@ function App() {
       
       {gameStarted && (
         <>
-          {/* Pass the worker to PixiGame. PixiGame will tell it to start */}
-          <PixiGame worker={worker} />
+          {/* PixiGame now creates and manages the worker itself */}
+          <PixiGame 
+            onWorkerReady={setWorker} 
+            onStatsUpdate={(stats: any) => setKingdomStats(stats)} 
+          />
           
           <div className="top-bar">
             <button className="icon-btn" onClick={togglePause}>
