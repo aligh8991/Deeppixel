@@ -6,17 +6,12 @@ interface PixiGameProps {
 }
 
 // --- SPRITE SHEET COORDINATES ---
-// If an asset looks wrong, tweak these numbers!
 const SPRITES = {
-  // Main sheet
-  TREE: { x: 16, y: 208, w: 16, h: 16 }, // Estimated location of a tree
-  HOUSE: { x: 0, y: 0, w: 32, h: 32 },   // Estimated location of a house
-  
-  // Units (Estimating a row of colored units)
-  // We will map Kingdom colors to these X coordinates
+  TREE: { x: 16, y: 208, w: 16, h: 16 }, 
+  HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
   UNITS: {
     RED:    { x: 512, y: 16, w: 16, h: 16 },
-    BLUE:   { x: 560, y: 16, w: 16, h: 16 }, // Guessing spacing
+    BLUE:   { x: 560, y: 16, w: 16, h: 16 }, 
     PURPLE: { x: 608, y: 16, w: 16, h: 16 },
     ORANGE: { x: 656, y: 16, w: 16, h: 16 },
     YELLOW: { x: 704, y: 16, w: 16, h: 16 },
@@ -31,6 +26,8 @@ const PixiGame = ({ worker }: PixiGameProps) => {
   
   // Texture Refs
   const texturesRef = useRef<Record<string, PIXI.Texture>>({});
+  const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); // Cache the tree image
+  
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
   
@@ -52,21 +49,21 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       appRef.current = app;
 
       try {
-        // Load the sprite sheets from the public folder
         const sheetMain = await PIXI.Assets.load('./assets/spritesheet_main.png');
-        // const sheetBuildings = await PIXI.Assets.load('./assets/spritesheet_buildings.png');
-
-        // Slice the textures
+        
         texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
         texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
         
-        // Slice Units
         Object.entries(SPRITES.UNITS).forEach(([color, coords]) => {
           texturesRef.current[`UNIT_${color}`] = new PIXI.Texture(
             sheetMain.baseTexture, 
             new PIXI.Rectangle(coords.x, coords.y, coords.w, coords.h)
           );
         });
+
+        // FIXED: Extract the tree texture to a canvas once during load
+        const tempTreeSprite = new PIXI.Sprite(texturesRef.current['TREE']);
+        treeCanvasRef.current = app.renderer.extract.canvas(tempTreeSprite) as HTMLCanvasElement;
 
         setIsLoading(false);
       } catch (err) {
@@ -116,10 +113,6 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       5: '#6b6b6b', 6: '#ffffff'
     };
 
-    // Extract the tree image to draw onto the map canvas
-    const treeTex = texturesRef.current['TREE'];
-    const treeCanvas = app.renderer.extract.canvas(treeTex) as HTMLCanvasElement;
-
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const terrain = mapData[y * size + x];
@@ -127,9 +120,8 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         ctx.fillRect(x, y, 1, 1);
         
         // Draw tree over grass if it's a forest
-        if (terrain === 4) {
-          // Draw the tree, scaling it slightly to fit the tile visually
-          ctx.drawImage(treeCanvas, x - 0.5, y - 0.5, 1.5, 1.5); 
+        if (terrain === 4 && treeCanvasRef.current) {
+          ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
         }
       }
     }
@@ -157,14 +149,11 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
     
-    // Clear tile
     ctx.fillStyle = colors[3]; 
     ctx.fillRect(x, y, 1, 1);
     
-    if (terrain === 4) {
-      const treeTex = texturesRef.current['TREE'];
-      const treeCanvas = appRef.current!.renderer.extract.canvas(treeTex) as HTMLCanvasElement;
-      ctx.drawImage(treeCanvas, x - 0.5, y - 0.5, 1.5, 1.5);
+    if (terrain === 4 && treeCanvasRef.current) {
+      ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5);
     }
     
     if (mapTextureRef.current) mapTextureRef.current.update();
@@ -174,7 +163,6 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     const entityLayer = worldContainerRef.current?.getChildByName('entityLayer') as PIXI.Container;
     if (!entityLayer) return;
 
-    // Map kingdom colors to our sliced unit textures
     const getUnitTexture = (color: string) => {
       if (color === '#e74c3c') return texturesRef.current['UNIT_RED'];
       if (color === '#3498db') return texturesRef.current['UNIT_BLUE'];
@@ -183,20 +171,13 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       return texturesRef.current['UNIT_YELLOW'];
     };
 
-    // 1. Render Kingdoms (Town Centers)
     for (let k of kingdoms) {
       if (!buildingGraphics.current.has(k.id)) {
-        // Create a generic house for the base
         const houseSprite = new PIXI.Sprite(texturesRef.current['HOUSE']);
-        
-        // Scale based on how big the house tile is vs map tile
         houseSprite.scale.set(0.25 * 4); 
         houseSprite.anchor.set(0.5, 0.8);
-        
         houseSprite.x = (k.baseX + 0.5) * 4;
         houseSprite.y = (k.baseY + 0.5) * 4;
-        
-        // Tint the house roof with kingdom color
         houseSprite.tint = k.color; 
         
         entityLayer.addChild(houseSprite);
@@ -204,15 +185,12 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       }
     }
 
-    // 2. Render Units
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
-        
-        // Make units visible but not huge
         unitSprite.scale.set(0.35 * 4); 
-        unitSprite.anchor.set(0.5, 0.8); // Anchor at feet
+        unitSprite.anchor.set(0.5, 0.8); 
         
         entityLayer.addChild(unitSprite);
         unitGraphics.current.set(u.id, unitSprite);
