@@ -1,3 +1,11 @@
+// ERROR HANDLER
+window.onerror = function(msg, url, line, col, error) {
+    let errorMsg = "Error: " + msg + "\nLine: " + line;
+    console.error(errorMsg);
+    alert(errorMsg);
+    return false;
+};
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
@@ -13,7 +21,7 @@ const camera = { x: 0, y: 0, zoom: 3, minZoom: 1, maxZoom: 12 };
 let frameCount = 0;
 let lastTime = 0;
 
-// --- UI LOGIC (FontAwesome) ---
+// --- UI LOGIC ---
 const categories = {
     pan: [ { id: 'inspect', icon: '<i class="fa-solid fa-magnifying-glass"></i>' } ],
     terrain: [
@@ -204,8 +212,8 @@ function applyTool(e) {
     
     if (gameState.activeTool === 'inspect') {
         let clickedKingdom = null;
-        for (let k of gameState.kingdoms) {
-            if (Math.abs(k.x - worldX) < 8 && Math.abs(k.y - worldY) < 8) {
+        for (let [id, k] of simManager.kingdoms) {
+            if (Math.abs(k.capitalX - worldX) < 8 && Math.abs(k.capitalY - worldY) < 8) {
                 clickedKingdom = k; break;
             }
         }
@@ -236,36 +244,16 @@ function applyTool(e) {
         }
     } else if (gameState.activeTool.startsWith('spawn_')) {
         const speciesKey = gameState.activeTool.replace('spawn_', '').toUpperCase();
-        if (SPECIES[speciesKey]) spawnKingdom(speciesKey, worldX, worldY);
+        if (SPECIES[speciesKey]) simManager.spawnKingdom(speciesKey, worldX, worldY);
     }
 }
 
 function updateKingdomUI(kingdom) {
-    document.getElementById('kp-name').innerText = `${kingdom.species.name} Kingdom`;
+    document.getElementById('kp-name').innerText = `${SPECIES[kingdom.speciesId].name} Kingdom`;
     document.getElementById('kp-name').style.color = kingdom.color;
-    document.getElementById('kp-pop').innerText = `Population: ${kingdom.population}/${kingdom.maxPopulation}`;
-    document.getElementById('kp-res').innerText = `🪵 ${kingdom.wood} | 🪨 ${kingdom.stone}`;
-    document.getElementById('kp-build').innerText = kingdom.currentBuildTask ? `Building: ${kingdom.currentBuildTask.name}` : 'Idle';
-}
-
-function spawnKingdom(speciesKey, x, y) {
-    const species = SPECIES[speciesKey];
-    const color = KINGDOM_COLORS[Math.floor(Math.random() * KINGDOM_COLORS.length)];
-    const newKingdom = new Kingdom(species, color, x, y);
-    gameState.kingdoms.push(newKingdom);
-    
-    for (let i = 0; i < 5; i++) {
-        gameState.units.push(new Unit(x, y, newKingdom));
-        newKingdom.population++;
-    }
-    
-    gameState.buildings.push({
-        type: 'House',
-        x: x,
-        y: y,
-        color: color,
-        kingdomId: newKingdom.id
-    });
+    document.getElementById('kp-pop').innerText = `Population: ${kingdom.population}`;
+    document.getElementById('kp-res').innerText = `🪵 ${Math.floor(kingdom.wood)} | 🪨 ${Math.floor(kingdom.stone)}`;
+    document.getElementById('kp-build').innerText = 'Simulating...';
 }
 
 // --- GRAPHICS & MAP GENERATION ---
@@ -286,65 +274,61 @@ function createSpriteFromASCII(ascii, palette) {
 }
 
 function generateSpeciesTemplates() {
-    // --- HUMAN ---
-    SPECIES.HUMAN.palette = { 'H': '#3e2723', 'S': '#ffccbc', 'C': '#ffffff', 'P': '#3e2723', 'B': '#000' };
-    SPECIES.HUMAN.male = [
+    const HUMAN_PAL = { 'H': '#3e2723', 'S': '#ffccbc', 'C': '#ffffff', 'P': '#3e2723', 'B': '#000' };
+    gameState.speciesSprites.HUMAN.male = createSpriteFromASCII([
         "      HH        ", "     HHHH       ", "     SSSS       ", "     SSSS       ",
         "      SS        ", "     CCCC       ", "    CCCCCC      ", "    CCCCCC      ",
         "    CCCCCC      ", "     PPPP       ", "     P  P       ", "     P  P       ",
         "     B  B       ", "                ", "                ", "                "
-    ];
-    SPECIES.HUMAN.female = [
+    ], HUMAN_PAL);
+    gameState.speciesSprites.HUMAN.female = createSpriteFromASCII([
         "      HH        ", "     HHHH       ", "     SSSS       ", "     SSSS       ",
         "      SS        ", "     CCCC       ", "    CCCCCC      ", "    CCCCCC      ",
         "   CCCCCCCC     ", "   CCCCCCCC     ", "    PPPPPP      ", "     B  B       ",
         "                ", "                ", "                ", "                "
-    ];
+    ], HUMAN_PAL);
 
-    // --- ORC ---
-    SPECIES.ORC.palette = { 'H': '#1a1a1a', 'S': '#4CAF50', 'W': '#fff', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
-    SPECIES.ORC.male = [
+    const ORC_PAL = { 'H': '#1a1a1a', 'S': '#4CAF50', 'W': '#fff', 'C': '#ffffff', 'P': '#3d2616', 'B': '#111' };
+    gameState.speciesSprites.ORC.male = createSpriteFromASCII([
         "                ", "     HHHH       ", "    HSSSSH      ", "    SSSSSS      ",
         "    SW  WS      ", "   CCCCCCCC     ", "  CCCCCCCCCC    ", "  CCCCCCCCCC    ",
         "  CCCCCCCCCC    ", "   PPPPPPPP     ", "   P      P     ", "   B      B     ",
         "                ", "                ", "                ", "                "
-    ];
-    SPECIES.ORC.female = [
+    ], ORC_PAL);
+    gameState.speciesSprites.ORC.female = createSpriteFromASCII([
         "                ", "     HHHH       ", "    HSSSSH      ", "    SSSSSS      ",
         "    SW  WS      ", "   CCCCCCCC     ", "  CCCCCCCCCC    ", "  CCCCCCCCCC    ",
         " CCCCCCCCCCCC   ", " CCCCCCCCCCCC   ", "   PPPPPPPP     ", "   B      B     ",
         "                ", "                ", "                ", "                "
-    ];
+    ], ORC_PAL);
 
-    // --- ELF ---
-    SPECIES.ELF.palette = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
-    SPECIES.ELF.male = [
+    const ELF_PAL = { 'H': '#f1c40f', 'S': '#fce4c4', 'C': '#ffffff', 'P': '#27ae60', 'B': '#27ae60' };
+    gameState.speciesSprites.ELF.male = createSpriteFromASCII([
         "       H        ", "      HHH       ", "     HHHHH      ", "     SSSSS      ",
         "      SSS       ", "     CCCC       ", "     CCCC       ", "    CCCCCC      ",
         "    CCCCCC      ", "     PPPP       ", "     P  P       ", "     B  B       ",
         "                ", "                ", "                ", "                "
-    ];
-    SPECIES.ELF.female = [
+    ], ELF_PAL);
+    gameState.speciesSprites.ELF.female = createSpriteFromASCII([
         "      HHH       ", "     HHHHH      ", "    HHHHHHH     ", "    HSSSSSH     ",
         "     HSSSH      ", "     CCCC       ", "     CCCC       ", "    CCCCCC      ",
         "   CCCCCCCC     ", "   CCCCCCCC     ", "    PPPPPP      ", "     B  B       ",
         "                ", "                ", "                ", "                "
-    ];
+    ], ELF_PAL);
 
-    // --- DWARF ---
-    SPECIES.DWARF.palette = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
-    SPECIES.DWARF.male = [
+    const DWARF_PAL = { 'H': '#bdc3c7', 'S': '#f4c542', 'B': '#e67e22', 'C': '#ffffff', 'P': '#2c3e50' };
+    gameState.speciesSprites.DWARF.male = createSpriteFromASCII([
         "                ", "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ",
         "    BBBBBB      ", "   BBBBBBBB     ", "   CCCCCCCC     ", "  CCCCCCCCCC    ",
         "   CCCCCCCC     ", "    PPPPPP      ", "    B    B      ", "                ",
         "                ", "                ", "                ", "                "
-    ];
-    SPECIES.DWARF.female = [
+    ], DWARF_PAL);
+    gameState.speciesSprites.DWARF.female = createSpriteFromASCII([
         "                ", "     HHHH       ", "    HHHHHH      ", "    HSSSSH      ",
         "    SSSSSS      ", "   SSSSSSSS     ", "   CCCCCCCC     ", "  CCCCCCCCCC    ",
         "  CCCCCCCCCC    ", "   PPPPPPPP     ", "    B    B      ", "                ",
         "                ", "                ", "                ", "                "
-    ];
+    ], DWARF_PAL);
 }
 
 function generateTerrainSprites() {
@@ -377,58 +361,25 @@ function drawTileOnOffscreen(x, y, terrain) {
     }
 }
 
-// --- PERFECTED BUILDINGS ---
 function drawBuildingDirect(ctx, b) {
-    const s = 2; // 2x2 footprint
-    
-    // Drop Shadow
+    const s = 2;
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(b.x + 0.2, b.y + 0.2, s, s);
 
     if (b.type === 'House') {
-        // Base
-        ctx.fillStyle = '#bdc3c7'; // Stone foundation
+        ctx.fillStyle = '#bdc3c7';
         ctx.fillRect(b.x, b.y + 1, s, 1);
-        ctx.fillStyle = '#8b5a2b'; // Wood walls
+        ctx.fillStyle = '#8b5a2b';
         ctx.fillRect(b.x, b.y + 0.5, s, 0.5);
-        
-        // Roof
         ctx.fillStyle = b.color;
         ctx.fillRect(b.x - 0.2, b.y, s + 0.4, 0.5); 
         ctx.fillRect(b.x + 0.2, b.y - 0.4, s - 0.4, 0.4); 
-        
-        // Door
         ctx.fillStyle = '#111';
         ctx.fillRect(b.x + 0.7, b.y + 1.2, 0.6, 0.8);
-        
-        // Window
         ctx.fillStyle = '#f1c40f';
         ctx.fillRect(b.x + 0.2, b.y + 0.6, 0.4, 0.3);
         ctx.fillRect(b.x + 1.4, b.y + 0.6, 0.4, 0.3);
     } 
-    else if (b.type === 'Farm') {
-        ctx.fillStyle = '#5c4033';
-        ctx.fillRect(b.x, b.y, s, s);
-        ctx.fillStyle = '#a4c639';
-        ctx.fillRect(b.x + 0.2, b.y + 0.2, 0.4, 1.6);
-        ctx.fillRect(b.x + 1.0, b.y + 0.2, 0.4, 1.6);
-        ctx.strokeStyle = '#8b5a2b';
-        ctx.lineWidth = 0.1;
-        ctx.strokeRect(b.x, b.y, s, s);
-    }
-    else if (b.type === 'Tower') {
-        ctx.fillStyle = '#7f8c8d';
-        ctx.fillRect(b.x + 0.2, b.y + 0.2, s - 0.4, s - 0.4);
-        ctx.fillStyle = '#95a5a6';
-        ctx.fillRect(b.x + 0.2, b.y + 0.2, 0.4, 0.4);
-        ctx.fillRect(b.x + 1.4, b.y + 0.2, 0.4, 0.4);
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.moveTo(b.x, b.y + 0.5);
-        ctx.lineTo(b.x + s/2, b.y - 0.5);
-        ctx.lineTo(b.x + s, b.y + 0.5);
-        ctx.fill();
-    }
 }
 
 function generateMap(size, type) {
@@ -473,19 +424,20 @@ function generateMap(size, type) {
         }
     }
 
-    gameState.buildings = [];
+    simManager.kingdoms.clear();
+    simManager.units = [];
+    simManager.buildings = [];
 
     targetCamera.x = (canvas.width / 2) - (size / 2 * targetCamera.zoom);
     targetCamera.y = (canvas.height / 2) - (size / 2 * targetCamera.zoom);
     camera.x = targetCamera.x; camera.y = targetCamera.y; camera.zoom = targetCamera.zoom;
 }
 
-// --- ORGANIC BORDERS ---
 function drawOrganicBorders() {
-    gameState.kingdoms.forEach(k => {
-        const r = k.territoryRadius;
-        const cx = Math.floor(k.x);
-        const cy = Math.floor(k.y);
+    simManager.kingdoms.forEach(k => {
+        const r = k.territoryRadius || 10;
+        const cx = Math.floor(k.capitalX);
+        const cy = Math.floor(k.capitalY);
         
         ctx.fillStyle = k.color + '44'; 
         ctx.strokeStyle = k.color;
@@ -512,7 +464,6 @@ function drawOrganicBorders() {
     });
 }
 
-// --- GAME LOOP ---
 function updateSimulation(dt) {
     let moveSpeed = 15;
     if (keys['w'] || keys['arrowup']) targetCamera.y += moveSpeed / camera.zoom;
@@ -535,18 +486,16 @@ function updateSimulation(dt) {
     camera.y += (targetCamera.y - camera.y) * 0.2;
     camera.zoom += (targetCamera.zoom - camera.zoom) * 0.15;
 
-    gameState.kingdoms.forEach(k => k.update(dt, gameState.units));
-    
-    if (frameCount % 60 === 0) {
-        gameState.units = gameState.units.filter(u => !u.isDead);
-    }
-
-    for(let i = 0; i < gameState.units.length; i++) {
-        gameState.units[i].update(dt, gameState.units);
+    // TICK SYSTEM (Fixed timestep for simulation stability)
+    simManager.accumulator += dt;
+    const tickTime = 1.0; 
+    while (simManager.accumulator >= tickTime) {
+        simManager.update(1.0); 
+        simManager.accumulator -= tickTime;
     }
     
     if (gameState.selectedKingdomId) {
-        const k = gameState.kingdoms.find(x => x.id === gameState.selectedKingdomId);
+        const k = simManager.getKingdom(gameState.selectedKingdomId);
         if (k) updateKingdomUI(k);
     }
     
@@ -568,7 +517,7 @@ function render() {
         drawOrganicBorders();
     }
 
-    for (let b of gameState.buildings) {
+    for (let b of simManager.buildings) {
         drawBuildingDirect(ctx, b);
     }
 
@@ -577,7 +526,7 @@ function render() {
     const viewTop = -camera.y / camera.zoom;
     const viewBottom = viewTop + (canvas.height / camera.zoom);
 
-    for (let unit of gameState.units) {
+    for (let unit of simManager.units) {
         if (unit.renderX >= viewLeft - 2 && unit.renderX <= viewRight + 2 && 
             unit.renderY >= viewTop - 2 && unit.renderY <= viewBottom + 2) {
             unit.draw(ctx);
@@ -612,8 +561,13 @@ function startGame(size, type) {
     ctx.fillText('Generating World...', canvas.width / 2, canvas.height / 2);
     
     setTimeout(() => {
-        generateMap(size, type);
-        gameState.isRunning = true;
-        requestAnimationFrame(gameLoop);
+        try {
+            generateMap(size, type);
+            gameState.isRunning = true;
+            requestAnimationFrame(gameLoop);
+        } catch (e) {
+            alert("Map Generation Error: " + e.message + "\nCheck console for details.");
+            console.error(e);
+        }
     }, 100);
 }
