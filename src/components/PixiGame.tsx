@@ -8,7 +8,6 @@ interface PixiGameProps {
   activeTool: string;
 }
 
-// REDUCED TO 8 TO PREVENT 4096x4096 CANVAS CRASH ON MOBILE
 const TILE_SIZE = 8; 
 
 const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
@@ -20,6 +19,7 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   useEffect(() => { activeToolRef.current = activeTool; }, [activeTool]);
 
   const [debugMsg, setDebugMsg] = useState("Initializing Engine...");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
@@ -30,9 +30,12 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   useEffect(() => {
     if (!containerRef.current) return;
 
+    let app: PIXI.Application | null = null;
+    let isMounted = true;
+
     const init = async () => {
       try {
-        const app = new PIXI.Application({
+        app = new PIXI.Application({
           resizeTo: window,
           backgroundColor: 0x111111,
           antialias: false,
@@ -40,32 +43,40 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
           autoDensity: true,
         });
 
-        if (containerRef.current) {
-          containerRef.current.appendChild(app.view as unknown as Node);
+        if (!isMounted || !containerRef.current) {
+            app.destroy(true, { children: true });
+            return;
         }
+
+        containerRef.current.appendChild(app.view as unknown as Node);
         appRef.current = app;
 
       } catch (err: any) {
         console.error(err);
-        setDebugMsg("Error initializing PixiJS");
+        setDebugMsg("");
+        setErrorMsg("Pixi init error: " + err.message);
       }
     };
 
     init();
 
     return () => {
-      appRef.current?.destroy(true, { children: true });
+      isMounted = false;
+      app?.destroy(true, { children: true });
     };
   }, []); 
 
-  // Separate useEffect for the worker so it waits for Pixi to be ready
+  // CRITICAL FIX: The worker listener is attached here, and ONLY THEN do we tell it to INIT_WORLD
   useEffect(() => {
     if (!worker || !appRef.current) return;
+
+    setDebugMsg("Initializing Engine...");
 
     worker.onmessage = (event) => {
       const { type, payload } = event.data;
       if (type === 'WORLD_GENERATED') {
         setDebugMsg("");
+        setErrorMsg(null);
         renderMap(payload.size, payload.mapData);
       }
       if (type === 'STATE_UPDATE') {
@@ -74,80 +85,86 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
       if (type === 'TILE_UPDATED') {
         updateMapTile(payload.x, payload.y, payload.terrain);
       }
+      if (type === 'ERROR') {
+        setDebugMsg("");
+        setErrorMsg(payload.message);
+      }
     };
 
+    // Now it is safe to tell the worker to start
     worker.postMessage({ type: 'INIT_WORLD' });
   }, [worker]);
 
   const renderMap = (size: number, mapData: Uint8Array) => {
-    const app = appRef.current;
-    if (!app) return;
+    try {
+      const app = appRef.current;
+      if (!app) return;
 
-    if (worldContainerRef.current) {
-      app.stage.removeChild(worldContainerRef.current);
-      worldContainerRef.current.destroy({ children: true });
-    }
+      if (worldContainerRef.current) {
+        app.stage.removeChild(worldContainerRef.current);
+        worldContainerRef.current.destroy({ children: true });
+      }
 
-    const worldContainer = new PIXI.Container();
-    app.stage.addChild(worldContainer);
-    worldContainerRef.current = worldContainer;
+      const worldContainer = new PIXI.Container();
+      app.stage.addChild(worldContainer);
+      worldContainerRef.current = worldContainer;
 
-    // 256 * 8 = 2048 (Safe size for mobile GPUs)
-    const canvas = document.createElement('canvas');
-    canvas.width = size * TILE_SIZE;
-    canvas.height = size * TILE_SIZE;
-    const ctx = canvas.getContext('2d')!;
-    mapCanvasRef.current = canvas;
+      const canvas = document.createElement('canvas');
+      canvas.width = size * TILE_SIZE;
+      canvas.height = size * TILE_SIZE;
+      const ctx = canvas.getContext('2d')!;
+      mapCanvasRef.current = canvas;
 
-    ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = false;
 
-    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff' };
+      const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff' };
 
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const terrain = mapData[y * size + x];
-        ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
-        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-        
-        // Draw Tree
-        if (terrain === 4) {
-          ctx.fillStyle = '#1b421b'; 
-          ctx.beginPath();
-          ctx.arc(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE + (TILE_SIZE/2), TILE_SIZE/2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Draw Mountain
-        else if (terrain === 5) {
-          ctx.fillStyle = '#4a4a4a'; 
-          ctx.beginPath();
-          ctx.moveTo(x * TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
-          ctx.lineTo(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE);
-          ctx.lineTo(x * TILE_SIZE + TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
-          ctx.fill();
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const terrain = mapData[y * size + x];
+          ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
+          ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+          
+          if (terrain === 4) {
+            ctx.fillStyle = '#1b421b'; 
+            ctx.beginPath();
+            ctx.arc(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE + (TILE_SIZE/2), TILE_SIZE/2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          else if (terrain === 5) {
+            ctx.fillStyle = '#4a4a4a'; 
+            ctx.beginPath();
+            ctx.moveTo(x * TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
+            ctx.lineTo(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE);
+            ctx.lineTo(x * TILE_SIZE + TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
+            ctx.fill();
+          }
         }
       }
+
+      const texture = PIXI.Texture.from(canvas);
+      texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
+      mapTextureRef.current = texture;
+      
+      const mapSprite = new PIXI.Sprite(texture);
+      mapSprite.scale.set(2);
+      worldContainer.addChild(mapSprite);
+
+      const entityLayer = new PIXI.Container();
+      entityLayer.name = 'entityLayer';
+      worldContainer.addChild(entityLayer);
+
+      const worldPixelWidth = size * TILE_SIZE * 2; 
+      const worldPixelHeight = size * TILE_SIZE * 2;
+      worldContainer.x = window.innerWidth / 2 - worldPixelWidth / 2;
+      worldContainer.y = window.innerHeight / 2 - worldPixelHeight / 2;
+
+      setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
+    } catch (err: any) {
+      console.error(err);
+      setDebugMsg("");
+      setErrorMsg("Render map error: " + err.message);
     }
-
-    const texture = PIXI.Texture.from(canvas);
-    texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
-    mapTextureRef.current = texture;
-    
-    const mapSprite = new PIXI.Sprite(texture);
-    // Scale it up visually by 2 so it fits the screen nicely
-    mapSprite.scale.set(2);
-    worldContainer.addChild(mapSprite);
-
-    const entityLayer = new PIXI.Container();
-    entityLayer.name = 'entityLayer';
-    worldContainer.addChild(entityLayer);
-
-    // Center Camera
-    const worldPixelWidth = size * TILE_SIZE * 2; 
-    const worldPixelHeight = size * TILE_SIZE * 2;
-    worldContainer.x = window.innerWidth / 2 - worldPixelWidth / 2;
-    worldContainer.y = window.innerHeight / 2 - worldPixelHeight / 2;
-
-    setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
   };
 
   const updateMapTile = (x: number, y: number, terrain: number) => {
@@ -173,7 +190,6 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     const entityLayer = worldContainerRef.current?.getChildByName('entityLayer') as PIXI.Container;
     if (!entityLayer) return;
 
-    // Draw Buildings
     for (let k of kingdoms) {
       if (k.buildings) {
         k.buildings.forEach((b: any, index: number) => {
@@ -182,9 +198,9 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
             const bGraphic = new PIXI.Graphics();
             
             if (b.type === 'towncenter') {
-                bGraphic.beginFill(0x8b5a2b); // Wood base
+                bGraphic.beginFill(0x8b5a2b); 
                 bGraphic.drawRect(-8, -8, 16, 16);
-                bGraphic.beginFill(k.color as any); // Roof
+                bGraphic.beginFill(k.color as any); 
                 bGraphic.drawPolygon([-10, -8, 0, -16, 10, -8]);
                 bGraphic.endFill();
             } else if (b.type === 'house') {
@@ -194,13 +210,12 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
                 bGraphic.drawPolygon([-8, -6, 0, -12, 8, -6]);
                 bGraphic.endFill();
             } else if (b.type === 'farm') {
-                bGraphic.beginFill(0x5c4033); // Dirt
+                bGraphic.beginFill(0x5c4033); 
                 bGraphic.drawRect(-8, -8, 16, 16);
-                bGraphic.lineStyle(2, 0xa4c639); // Crops
+                bGraphic.lineStyle(2, 0xa4c639); 
                 for(let i=-6; i<=6; i+=6) bGraphic.moveTo(i, -8).lineTo(i, 8);
             }
             
-            // Multiply by 2 because we scaled the mapSprite by 2
             bGraphic.x = (b.x + 0.5) * TILE_SIZE * 2;
             bGraphic.y = (b.y + 0.5) * TILE_SIZE * 2;
             entityLayer.addChild(bGraphic);
@@ -210,7 +225,6 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
       }
     }
 
-    // Draw Units
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
         const uGraphic = new PIXI.Graphics();
@@ -219,29 +233,19 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
       }
 
       const graphic = unitGraphics.current.get(u.id)!;
-      
-      // Multiply by 2 to match the map scale
       graphic.x = (u.x + 0.5) * TILE_SIZE * 2; 
       graphic.y = (u.y + 0.5) * TILE_SIZE * 2;
 
-      // Redraw graphics (for health bar updates)
       graphic.clear();
-      
-      // Body
       graphic.beginFill(u.color as any);
-      if (u.species === 'orc') {
-          graphic.drawRect(-4, -4, 8, 8); // Orcs are blocky
-      } else {
-          graphic.drawCircle(0, 0, 4); // Humans are round
-      }
+      if (u.species === 'orc') graphic.drawRect(-4, -4, 8, 8);
+      else graphic.drawCircle(0, 0, 4);
       graphic.endFill();
 
-      // Head
       graphic.beginFill(0xffccbc);
       graphic.drawCircle(0, -4, 3);
       graphic.endFill();
 
-      // Health Bar
       if (u.health < 100) {
         graphic.beginFill(0xff0000);
         graphic.drawRect(-6, -10, 12, 2);
@@ -253,6 +257,7 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   };
 
   const setupCameraControls = (canvas: HTMLCanvasElement, worldContainer: PIXI.Container) => {
+    // ... (Same pan/zoom code as before)
     let isDragging = false; let lastX = 0; let lastY = 0; let initialPinchDistance = 0; let initialScale = 1;
     let pointerDownX = 0; let pointerDownY = 0;
 
@@ -269,12 +274,9 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     });
     canvas.addEventListener('pointerup', (e) => {
       isDragging = false;
-      
-      // Handle Click
       const distMoved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
       if (distMoved < 5) { 
         const rect = canvas.getBoundingClientRect();
-        // Divide by (TILE_SIZE * 2) because we scaled the map
         const worldX = (e.clientX - rect.left - worldContainer.x) / (worldContainer.scale.x * 2);
         const worldY = (e.clientY - rect.top - worldContainer.y) / (worldContainer.scale.y * 2);
         const tileX = Math.floor(worldX / TILE_SIZE);
@@ -326,6 +328,11 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
       {debugMsg && (
         <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace' }}>
           {debugMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div style={{ position: 'absolute', bottom: '20px', left: '20px', right: '20px', color: 'white', zIndex: 100, background: 'rgba(200,0,0,0.9)', padding: '15px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace', fontSize: '14px', wordBreak: 'break-all' }}>
+          <strong>Error:</strong> {errorMsg}
         </div>
       )}
     </div>
