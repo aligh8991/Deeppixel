@@ -15,6 +15,10 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
   
+  // Store the active tool in a ref so the canvas click event always sees the latest value
+  const activeToolRef = useRef(activeTool);
+  useEffect(() => { activeToolRef.current = activeTool; }, [activeTool]);
+
   const [debugMsg, setDebugMsg] = useState("Initializing Engine...");
   
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -25,7 +29,6 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
 
   useEffect(() => {
     if (!containerRef.current || !worker) return;
-    let isMounted = true;
 
     const init = async () => {
       try {
@@ -37,7 +40,9 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
           autoDensity: true,
         });
 
-        containerRef.current!.appendChild(app.view as unknown as Node);
+        if (containerRef.current) {
+          containerRef.current.appendChild(app.view as unknown as Node);
+        }
         appRef.current = app;
 
         worker.onmessage = (event) => {
@@ -58,13 +63,13 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
 
       } catch (err: any) {
         console.error(err);
+        setDebugMsg("Error initializing PixiJS");
       }
     };
 
     init();
 
     return () => {
-      isMounted = false;
       appRef.current?.destroy(true, { children: true });
     };
   }, [worker]); 
@@ -273,10 +278,12 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
         const tileX = Math.floor(worldX / TILE_SIZE);
         const tileY = Math.floor(worldY / TILE_SIZE);
         
-        if (activeTool === 'spawn_human') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'human' } });
-        if (activeTool === 'spawn_orc') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'orc' } });
-        if (activeTool === 'spawn_tree') worker?.postMessage({ type: 'SPAWN_TREE', payload: { x: tileX, y: tileY } });
-        if (activeTool === 'water') worker?.postMessage({ type: 'TERRAFORM_WATER', payload: { x: tileX, y: tileY } });
+        // FIXED: Use activeToolRef.current to get the *current* tool, not the initial one
+        const tool = activeToolRef.current;
+        if (tool === 'spawn_human') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'human' } });
+        if (tool === 'spawn_orc') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'orc' } });
+        if (tool === 'spawn_tree') worker?.postMessage({ type: 'SPAWN_TREE', payload: { x: tileX, y: tileY } });
+        if (tool === 'water') worker?.postMessage({ type: 'TERRAFORM_WATER', payload: { x: tileX, y: tileY } });
       }
     });
     canvas.addEventListener('pointercancel', () => isDragging = false);
