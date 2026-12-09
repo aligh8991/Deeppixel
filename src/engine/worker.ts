@@ -15,6 +15,7 @@ let mapData = new Uint8Array(0);
 let units: Unit[] = [];
 let isPaused = false;
 let nextUnitId = 1;
+let gameLoopInterval: any = null;
 
 // --- INITIALIZATION ---
 self.onmessage = (event) => {
@@ -33,11 +34,11 @@ self.onmessage = (event) => {
         noiseVal = (noiseVal * 0.75) + (detail * 0.25);
 
         let terrain = 0;
-        if (noiseVal >= 0.85) terrain = 5;      
-        else if (noiseVal >= 0.70) terrain = 4; 
-        else if (noiseVal >= 0.45) terrain = 3; 
-        else if (noiseVal >= 0.40) terrain = 2; 
-        else if (noiseVal >= 0.35) terrain = 1; 
+        if (noiseVal >= 0.85) terrain = 5;      // Mountain
+        else if (noiseVal >= 0.70) terrain = 4; // Forest
+        else if (noiseVal >= 0.45) terrain = 3; // Grass
+        else if (noiseVal >= 0.40) terrain = 2; // Sand
+        else if (noiseVal >= 0.35) terrain = 1; // Shallow Water
         
         mapData[y * mapSize + x] = terrain;
       }
@@ -45,8 +46,9 @@ self.onmessage = (event) => {
 
     self.postMessage({ type: 'WORLD_GENERATED', payload: { size: mapSize, mapData } });
     
-    // Start the game loop (60 ticks per second)
-    setInterval(gameTick, 1000 / 60);
+    // Clear existing interval if any, then start the game loop (60 ticks per second)
+    if (gameLoopInterval) clearInterval(gameLoopInterval);
+    gameLoopInterval = setInterval(gameTick, 1000 / 60);
   }
 
   if (type === 'SPAWN_UNIT') {
