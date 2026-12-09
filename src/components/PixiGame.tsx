@@ -7,7 +7,6 @@ const PixiGame = () => {
   const worker = useRef<Worker | null>(null);
 
   useEffect(() => {
-    // 1. Initialize PixiJS
     const app = new PIXI.Application({
       resizeTo: window,
       backgroundColor: 0x111111,
@@ -19,7 +18,6 @@ const PixiGame = () => {
     }
     pixiApp.current = app;
 
-    // 2. Initialize Web Worker
     worker.current = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
 
     worker.current.onmessage = (event) => {
@@ -29,10 +27,8 @@ const PixiGame = () => {
       }
     };
 
-    // Tell worker to start
     worker.current.postMessage({ type: 'INIT_WORLD' });
 
-    // 3. Cleanup on unmount
     return () => {
       app.destroy(true, { children: true });
       worker.current?.terminate();
@@ -43,60 +39,143 @@ const PixiGame = () => {
     const worldContainer = new PIXI.Container();
     app.stage.addChild(worldContainer);
 
-    const scale = 4; // Size of each tile in pixels
+    const scale = 4; 
     const graphics = new PIXI.Graphics();
 
-    // Draw the map
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const terrain = mapData[y * size + x];
-        
-        if (terrain === 3) graphics.beginFill(0x4a7c36); // Grass
-        else graphics.beginFill(0x1e3a5f); // Water
-        
+        if (terrain === 3) graphics.beginFill(0x4a7c36);
+        else graphics.beginFill(0x1e3a5f);
         graphics.drawRect(x * scale, y * scale, scale, scale);
       }
     }
     graphics.endFill();
     worldContainer.addChild(graphics);
 
-    // Center Camera
+    // Center Camera initially
     worldContainer.x = window.innerWidth / 2 - (size * scale) / 2;
     worldContainer.y = window.innerHeight / 2 - (size * scale) / 2;
 
-    // Basic Pan/Zoom
-    app.stage.eventMode = 'static';
-    app.stage.hitArea = app.screen;
-
+    // --- CAMERA CONTROLS (Pan & Pinch Zoom) ---
+    const canvas = app.view as HTMLCanvasElement;
+    
     let isDragging = false;
-    let lastPos = { x: 0, y: 0 };
+    let lastX = 0;
+    let lastY = 0;
+    let initialPinchDistance = 0;
+    let initialScale = 1;
 
-    app.stage.on('pointerdown', (e) => {
-      isDragging = true;
-      lastPos = { x: e.global.x, y: e.global.y };
-    });
-
-    app.stage.on('pointerup', () => isDragging = false);
-    app.stage.on('pointerupoutside', () => isDragging = false);
-
-    app.stage.on('pointermove', (e) => {
-      if (isDragging) {
-        const dx = e.global.x - lastPos.x;
-        const dy = e.global.y - lastPos.y;
-        worldContainer.x += dx;
-        worldContainer.y += dy;
-        lastPos = { x: e.global.x, y: e.global.y };
+    // Touch / Pointer Events
+    canvas.addEventListener('pointerdown', (e) => {
+      // Prevent default to stop mobile browser scrolling/pinching the page itself
+      e.preventDefault(); 
+      if (e.pointerType === 'touch') {
+        // Handle multi-touch for pinch
+        if (e.isPrimary) {
+          isDragging = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        }
+      } else {
+        // Mouse
+        isDragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
       }
     });
 
-    app.stage.on('wheel', (e) => {
+    canvas.addEventListener('pointermove', (e) => {
+      e.preventDefault();
+      if (isDragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        worldContainer.x += dx;
+        worldContainer.y += dy;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      }
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      isDragging = false;
+    });
+
+    canvas.addEventListener('pointercancel', () => {
+      isDragging = false;
+    });
+
+    // Desktop Mouse Wheel Zoom
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
       const zoomFactor = 1.1;
       if (e.deltaY < 0) worldContainer.scale.set(worldContainer.scale.x * zoomFactor);
       else worldContainer.scale.set(worldContainer.scale.x / zoomFactor);
-    });
+    }, { passive: false });
+
+    // Native Touch Events for Mobile Pinch to Zoom
+    let touchCache: { x: number, y: number, id: number }[] = [];
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      touchCache = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY, id: t.identifier }));
+      
+      if (e.touches.length === 2) {
+        isDragging = false; // Stop panning while pinching
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        initialPinchDistance = Math.sqrt(dx * dx + dy * dy);
+        initialScale = worldContainer.scale.x;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      
+      // Handle Pinch Zoom
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const currentDistance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (initialPinchDistance > 0) {
+          const scaleFactor = currentDistance / initialPinchDistance;
+          const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 5)); // Clamp zoom
+          
+          // Zoom towards the center of the pinch
+          const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+          const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          
+          // Optional: adjust worldContainer position based on new scale for smooth zooming
+          worldContainer.scale.set(newScale);
+        }
+      } 
+      // Handle Single Finger Panning
+      else if (e.touches.length === 1) {
+        const touch = e.touches[0];
+        const prevTouch = touchCache.find(t => t.id === touch.identifier);
+        
+        if (prevTouch) {
+          const dx = touch.clientX - prevTouch.x;
+          const dy = touch.clientY - prevTouch.y;
+          worldContainer.x += dx;
+          worldContainer.y += dy;
+        }
+      }
+      
+      // Update cache
+      touchCache = Array.from(e.touches).map(t => ({ x: t.clientX, y: t.clientY, id: t.identifier }));
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 0) {
+        touchCache = [];
+      }
+    }, { passive: false });
   };
 
-  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
+  return <div ref={containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }} />;
 };
 
 export default PixiGame;
