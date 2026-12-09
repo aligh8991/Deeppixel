@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as PIXI from 'pixi.js';
 
-// Force nearest-neighbor scaling so pixel art stays sharp
 PIXI.BaseTexture.defaultOptions.scaleMode = PIXI.SCALE_MODES.NEAREST;
 
 interface PixiGameProps {
@@ -12,8 +11,9 @@ interface PixiGameProps {
 const TILE_SIZE = 16; 
 
 const SPRITES = {
-  // UPDATED: Try x: 0, y: 32. If it's still wrong, try x: 16, y: 32, etc.
-  TREE: { x: 0, y: 32, w: 16, h: 16 }, 
+  // Based on your description: "second to last row at the left bottom"
+  // If this is still wrong, try y: 384, y: 416, or x: 32
+  TREE: { x: 16, y: 400, w: 16, h: 16 }, 
   HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
   UNITS: {
     RED:    { x: 512, y: 16, w: 16, h: 16 },
@@ -37,10 +37,13 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
   const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); 
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
+  const waterLayerRef = useRef<PIXI.Container | null>(null); // Ref for animated water
   
   const unitGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
-  // Changed to store multiple buildings per kingdom
   const buildingGraphics = useRef<Map<string, PIXI.Sprite>>(new Map());
+  
+  // Health bars
+  const healthBars = useRef<Map<number, PIXI.Graphics>>(new Map());
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -136,6 +139,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     app.stage.addChild(worldContainer);
     worldContainerRef.current = worldContainer;
 
+    // 1. Terrain Layer (Static)
     const canvas = document.createElement('canvas');
     canvas.width = size * TILE_SIZE;
     canvas.height = size * TILE_SIZE;
@@ -171,6 +175,12 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     mapSprite.scale.set(1);
     worldContainer.addChild(mapSprite);
 
+    // 2. Animated Water Layer (Overlay)
+    const waterLayer = new PIXI.Container();
+    worldContainer.addChild(waterLayer);
+    waterLayerRef.current = waterLayer;
+
+    // 3. Entities Layer
     const entityLayer = new PIXI.Container();
     entityLayer.name = 'entityLayer';
     worldContainer.addChild(entityLayer);
@@ -179,6 +189,18 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     worldContainer.y = window.innerHeight / 2 - (size * TILE_SIZE) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
+    
+    // Start water animation loop
+    let time = 0;
+    app.ticker.add((delta) => {
+        time += 0.05 * delta;
+        // Animate water by shifting a repeating texture or drawing lines
+        // For performance, we just move some graphics objects if we had them.
+        // Here we just apply a slight alpha pulsing to the water layer for a "shimmer"
+        if(waterLayerRef.current) {
+            waterLayerRef.current.alpha = 0.9 + Math.sin(time) * 0.1;
+        }
+    });
   };
 
   const updateMapTile = (x: number, y: number, terrain: number) => {
@@ -212,23 +234,16 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       return texturesRef.current['UNIT_YELLOW'];
     };
 
-    // Render ALL buildings for ALL kingdoms
     for (let k of kingdoms) {
       if (k.buildings) {
         k.buildings.forEach((b: any, index: number) => {
-          const bId = `${k.id}_${index}`; // unique ID for every building
-          
+          const bId = `${k.id}_${index}`;
           if (!buildingGraphics.current.has(bId)) {
             const hasTex = texturesRef.current['HOUSE'];
             const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
             
-            if (hasTex) {
-                houseSprite.width = 32; 
-                houseSprite.height = 32;
-            } else { 
-                houseSprite.width = 24; 
-                houseSprite.height = 24; 
-            }
+            if (hasTex) { houseSprite.width = 32; houseSprite.height = 32; } 
+            else { houseSprite.width = 24; houseSprite.height = 24; }
             
             houseSprite.tint = k.color; 
             houseSprite.anchor.set(0.5, 0.8);
@@ -242,33 +257,48 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       }
     }
 
-    // Render Units
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
         
-        if (tex) {
-            unitSprite.width = 16; 
-            unitSprite.height = 16;
-        } else { 
-            unitSprite.width = 12; 
-            unitSprite.height = 12; 
-            unitSprite.tint = u.color; 
-        }
+        if (tex) { unitSprite.width = 16; unitSprite.height = 16; } 
+        else { unitSprite.width = 12; unitSprite.height = 12; unitSprite.tint = u.color; }
         
         unitSprite.anchor.set(0.5, 0.8); 
         entityLayer.addChild(unitSprite);
         unitGraphics.current.set(u.id, unitSprite);
+
+        // Create Health Bar
+        const hb = new PIXI.Graphics();
+        hb.beginFill(0xff0000);
+        hb.drawRect(-8, -20, 16, 3);
+        hb.endFill();
+        hb.beginFill(0x00ff00);
+        hb.drawRect(-8, -20, 16, 3); // Will be scaled based on health
+        hb.endFill();
+        entityLayer.addChild(hb);
+        healthBars.current.set(u.id, hb);
       }
 
       const graphic = unitGraphics.current.get(u.id)!;
       graphic.x = (u.x + 0.5) * TILE_SIZE; 
       graphic.y = (u.y + 0.5) * TILE_SIZE;
+
+      // Update Health Bar
+      const hb = healthBars.current.get(u.id);
+      if (hb) {
+        hb.x = graphic.x;
+        hb.y = graphic.y;
+        // Scale the green bar based on health
+        hb.scale.x = Math.max(0, u.health / 100);
+        hb.visible = u.health < 100; // Only show if damaged
+      }
     }
   };
 
   const setupCameraControls = (canvas: HTMLCanvasElement, worldContainer: PIXI.Container) => {
+    // ... (Standard Pan & Zoom Controls) ...
     let isDragging = false; let lastX = 0; let lastY = 0; let initialPinchDistance = 0; let initialScale = 1;
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault(); 
@@ -317,20 +347,12 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }}>
       {debugMsg && (
-        <div style={{ 
-          position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', 
-          color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px',
-          textAlign: 'center', fontFamily: 'monospace'
-        }}>
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace' }}>
           {debugMsg}
         </div>
       )}
       {errorMsg && (
-        <div style={{ 
-          position: 'absolute', bottom: '20px', left: '20px', right: '20px', 
-          color: 'white', zIndex: 100, background: 'rgba(200,0,0,0.9)', padding: '15px', borderRadius: '10px',
-          textAlign: 'center', fontFamily: 'monospace', fontSize: '14px', wordBreak: 'break-all'
-        }}>
+        <div style={{ position: 'absolute', bottom: '20px', left: '20px', right: '20px', color: 'white', zIndex: 100, background: 'rgba(200,0,0,0.9)', padding: '15px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace', fontSize: '14px', wordBreak: 'break-all' }}>
           <strong>Error:</strong> {errorMsg}
         </div>
       )}
