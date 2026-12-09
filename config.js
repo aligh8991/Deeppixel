@@ -17,18 +17,13 @@ const KINGDOM_COLORS = ['#e74c3c', '#3498db', '#9b59b6', '#e67e22', '#1abc9c', '
 const BUILDINGS = {
     HOUSE: { name: 'House', costWood: 50, costStone: 0, time: 5.0, footprint: 2, popCap: 5 },
     FARM: { name: 'Farm', costWood: 30, costStone: 0, time: 4.0, footprint: 2, foodGen: 5 },
-    BARRACKS: { name: 'Barracks', costWood: 80, costStone: 40, time: 8.0, footprint: 3, popCap: 0 },
-    TOWER: { name: 'Tower', costWood: 40, costStone: 60, time: 6.0, footprint: 2, popCap: 0 },
-    WALL: { name: 'Wall', costWood: 10, costStone: 20, time: 2.0, footprint: 1, popCap: 0 }
+    TOWER: { name: 'Tower', costWood: 40, costStone: 60, time: 6.0, footprint: 2, popCap: 0 }
 };
 
 const gameState = {
     mapWidth: 0, mapHeight: 0, mapData: null,        
     offscreenCanvas: null, offscreenCtx: null,
     isRunning: false, 
-    units: [], 
-    kingdoms: [],
-    buildings: [], 
     selectedKingdomId: null,
     
     activeCategory: 'pan',
@@ -39,5 +34,6 @@ const gameState = {
     
     hoverX: -1, hoverY: -1, 
     
-    spriteTree: null, spriteMountain: null
+    spriteTree: null, spriteMountain: null,
+    speciesSprites: { HUMAN: {}, ORC: {}, ELF: {}, DWARF: {} } // Holds generated canvases
 };
