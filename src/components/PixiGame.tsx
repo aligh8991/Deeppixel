@@ -48,8 +48,11 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           resizeTo: window,
           backgroundColor: 0x111111,
           antialias: false,
-          roundPixels: true, // Helps keep things crisp
         });
+        
+        // FIXED: Set roundPixels on the renderer directly
+        app.renderer.roundPixels = true;
+
         containerRef.current!.appendChild(app.view as unknown as Node);
         appRef.current = app;
 
@@ -136,7 +139,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     const ctx = canvas.getContext('2d')!;
     mapCanvasRef.current = canvas;
 
-    // Draw with smoothing disabled for the canvas as well
+    // Draw with smoothing disabled for the canvas
     ctx.imageSmoothingEnabled = false;
 
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
@@ -212,7 +215,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const hasTex = texturesRef.current['HOUSE'];
         const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
         
-        // Made the house slightly larger so it's visible
         if (hasTex) {
             houseSprite.width = 24;
             houseSprite.height = 24;
@@ -236,7 +238,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
         
-        // Made units larger so you can actually see them
         if (tex) {
             unitSprite.width = 12; 
             unitSprite.height = 12;
