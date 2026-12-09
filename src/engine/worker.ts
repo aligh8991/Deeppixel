@@ -66,15 +66,23 @@ self.onmessage = (event) => {
   }
 
   if (type === 'SPAWN_KINGDOM') {
-    // Find a grass tile near the center
-    let x = Math.floor(mapSize / 2);
-    let y = Math.floor(mapSize / 2);
-    while(mapData[y * mapSize + x] !== 3 && mapData[y * mapSize + x] !== 2) {
-      x += Math.floor(Math.random() * 10 - 5);
-      y += Math.floor(Math.random() * 10 - 5);
-      if(x < 0) x = 0; if(x >= mapSize) x = mapSize - 1;
-      if(y < 0) y = 0; if(y >= mapSize) y = mapSize - 1;
+    // FIXED: Find a random, valid land tile anywhere on the map
+    let x = 0, y = 0, valid = false;
+    let attempts = 0;
+    
+    while (!valid && attempts < 100) {
+      x = Math.floor(Math.random() * mapSize);
+      y = Math.floor(Math.random() * mapSize);
+      const terrain = mapData[y * mapSize + x];
+      // Only spawn on Sand(2), Grass(3), or Forest(4)
+      if (terrain === 2 || terrain === 3 || terrain === 4) {
+        valid = true;
+      }
+      attempts++;
     }
+
+    // Fallback to center if map is completely full of water
+    if (!valid) { x = Math.floor(mapSize/2); y = Math.floor(mapSize/2); }
 
     const color = KINGDOM_COLORS[kingdoms.length % KINGDOM_COLORS.length];
     const kingdom: Kingdom = { id: nextKingdomId++, wood: 0, color, baseX: x, baseY: y };
@@ -139,7 +147,6 @@ function gameTick() {
           u.targetTree = bestTree;
           u.state = 'TO_TREE';
         } else {
-          // Fallback wander if pathfinding fails
           u.state = 'WANDER';
           u.path = [{ x: u.x + (Math.random() * 5 - 2.5), y: u.y + (Math.random() * 5 - 2.5) }];
         }
