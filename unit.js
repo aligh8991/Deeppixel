@@ -1,174 +1,189 @@
 class Unit {
-    constructor(x, y, kingdom) {
-        this.x = x + (Math.random() - 0.5) * 2;
-        this.y = y + (Math.random() - 0.5) * 2;
-        this.kingdom = kingdom; 
-        this.gender = Math.random() > 0.5 ? 'male' : 'female';
-        
-        this.state = 'IDLE';
+    constructor(data) {
+        this.data = data;
         this.path = [];
-        this.targetTree = null;
+        this.state = 'IDLE';
+        this.targetNode = null;
         this.enemyTarget = null;
-        this.chopTimer = 0;
         
-        this.health = this.kingdom.species.baseHealth;
-        this.maxHealth = this.kingdom.species.baseHealth;
-        
-        this.renderX = this.x;
-        this.renderY = this.y;
-        this.facingRight = true;
-        this.walkCycle = 0;
         this.isMoving = false;
+        this.walkCycle = 0;
+        this.renderX = data.x;
+        this.renderY = data.y;
+        this.facingRight = true;
+        this.chopTimer = undefined;
         
-        this.isDead = false;
+        const maxHealth = getModifiedStat(100, 'maxHealth', data.speciesId, []);
+        this.data.maxHealth = maxHealth;
+        this.data.health = maxHealth;
     }
 
-    update(dt, allUnits) {
-        if (dt === 0 || this.isDead) return; 
-        this.isMoving = false;
+    update(dt, manager) {
+        if (dt === 0 || this.data.isDead) return;
+        
+        this.data.hunger += 0.1 * dt; 
 
-        // Combat Check
-        if (this.state !== 'COMBAT' && this.state !== 'CHOPPING') {
-            this.findEnemy(allUnits);
+        // --- 1. NEURON SCORER (Utility AI) ---
+        if (this.state === 'IDLE' || this.state === 'EVALUATE') {
+            this.decideAction(manager);
         }
 
+        // --- 2. STATE MACHINE ---
         switch (this.state) {
-            case 'IDLE':
-                this.findTree();
-                break;
-            case 'TO_TREE':
-                if (this.moveAlongPath(dt)) {
-                    this.state = 'CHOPPING';
-                    this.chopTimer = 2.0; 
+            case 'SEEK_FOOD':
+                if (this.data.hunger > 80) {
+                    const k = manager.getKingdom(this.data.kingdomId);
+                    if (k) {
+                        this.path = [{x: k.capitalX, y: k.capitalY}];
+                        if (this.moveAlongPath(dt)) {
+                            this.data.hunger = 0;
+                            this.state = 'IDLE';
+                        }
+                    }
+                } else {
+                    this.state = 'IDLE'; 
                 }
                 break;
-            case 'CHOPPING':
-                this.chopTimer -= (dt / 60); 
-                if (this.chopTimer <= 0) {
-                    this.chopTree();
-                    this.state = 'TO_BASE';
-                    this.path = Pathfinder.findPath(Math.floor(this.x), Math.floor(this.y), this.kingdom.x, this.kingdom.y) || [];
+
+            case 'GATHER_WOOD':
+                if (!this.targetNode) {
+                    this.targetNode = manager.findNearestTree(this);
+                    if (this.targetNode) {
+                        this.path = Pathfinder.findPath(Math.floor(this.data.x), Math.floor(this.data.y), this.targetNode.x, this.targetNode.y) || [];
+                    } else {
+                        this.state = 'IDLE'; 
+                        break;
+                    }
                 }
-                break;
-            case 'TO_BASE':
-                if (this.moveAlongPath(dt) || this.path.length === 0) {
-                    this.kingdom.wood += 10;
-                    this.state = 'IDLE';
-                }
-                break;
                 
-            // PHASE 3 COMBAT
+                if (this.moveAlongPath(dt)) {
+                    if (this.chopTimer === undefined) this.chopTimer = 2.0;
+                    this.chopTimer -= dt / 60;
+                    
+                    if (this.chopTimer <= 0) {
+                        const idx = this.targetNode.y * gameState.mapWidth + this.targetNode.x;
+                        gameState.mapData[idx] = TERRAIN.GRASS;
+                        drawTileOnOffscreen(this.targetNode.x, this.targetNode.y, TERRAIN.GRASS);
+                        
+                        const woodGained = getModifiedStat(10, 'woodGather', this.data.speciesId, []);
+                        const k = manager.getKingdom(this.data.kingdomId);
+                        if (k) k.wood += woodGained;
+                        
+                        this.targetNode = null;
+                        this.chopTimer = undefined;
+                        this.state = 'IDLE';
+                    }
+                }
+                break;
+
             case 'TO_ENEMY':
-                if (!this.enemyTarget || this.enemyTarget.isDead) {
-                    this.state = 'IDLE';
+                if (!this.enemyTarget || this.enemyTarget.data.isDead) {
                     this.enemyTarget = null;
+                    this.state = 'IDLE';
                     break;
                 }
-                // If close enough, attack
-                const dist = Math.hypot(this.enemyTarget.x - this.x, this.enemyTarget.y - this.y);
+                
+                const dist = Math.hypot(this.enemyTarget.data.x - this.data.x, this.enemyTarget.data.y - this.data.y);
                 if (dist < 1.5) {
                     this.state = 'COMBAT';
                 } else {
-                    // Move towards enemy
-                    this.path = [{x: this.enemyTarget.x, y: this.enemyTarget.y}];
-                    this.moveAlongPath(dt);
+                    const dx = this.enemyTarget.data.x - this.data.x;
+                    const dy = this.enemyTarget.data.y - this.data.y;
+                    const len = Math.hypot(dx, dy);
+                    const speed = getModifiedStat(0.05, 'speed', this.data.speciesId, []);
+                    
+                    this.data.x += (dx / len) * speed * dt;
+                    this.data.y += (dy / len) * speed * dt;
+                    this.isMoving = true;
                 }
                 break;
-                
+
             case 'COMBAT':
-                if (!this.enemyTarget || this.enemyTarget.isDead) {
-                    this.state = 'IDLE';
+                if (!this.enemyTarget || this.enemyTarget.data.isDead) {
                     this.enemyTarget = null;
+                    this.state = 'IDLE';
                     break;
                 }
-                // Deal damage
-                this.enemyTarget.health -= this.kingdom.species.baseDamage * (dt / 60);
-                if (this.enemyTarget.health <= 0) {
-                    this.enemyTarget.isDead = true;
+                
+                const dmg = getModifiedStat(10, 'damage', this.data.speciesId, []);
+                this.enemyTarget.data.health -= dmg * (dt / 60);
+                
+                if (this.enemyTarget.data.health <= 0) {
+                    this.enemyTarget.data.isDead = true;
                     this.enemyTarget = null;
                     this.state = 'IDLE';
                 }
                 break;
         }
 
-        this.renderX += (this.x - this.renderX) * 0.2;
-        this.renderY += (this.y - this.renderY) * 0.2;
+        this.renderX += (this.data.x - this.renderX) * 0.2;
+        this.renderY += (this.data.y - this.renderY) * 0.2;
 
-        if (this.isMoving) this.walkCycle += dt * 0.4; 
+        if (this.isMoving) this.walkCycle += dt * 0.4;
         else this.walkCycle = 0;
     }
 
-    findEnemy(allUnits) {
-        for (let other of allUnits) {
-            if (other.kingdom.id !== this.kingdom.id && !other.isDead) {
-                const dist = Math.hypot(other.x - this.x, other.y - this.y);
-                if (dist < 8) { // Aggro range
-                    this.enemyTarget = other;
-                    this.state = 'TO_ENEMY';
-                    return;
-                }
+    decideAction(manager) {
+        this.isMoving = false;
+        
+        let scores = {
+            'GATHER_WOOD': 10,
+            'SEEK_FOOD': 0,
+            'FIGHT': 0
+        };
+
+        if (this.data.hunger > 50) scores['SEEK_FOOD'] = this.data.hunger * 2;
+
+        const enemy = manager.findNearestEnemy(this);
+        if (enemy) {
+            scores['FIGHT'] = 500; 
+            this.enemyTarget = enemy;
+        }
+
+        let bestAction = 'IDLE';
+        let bestScore = 0;
+        for (let action in scores) {
+            if (scores[action] > bestScore) {
+                bestScore = scores[action];
+                bestAction = action;
             }
         }
-    }
 
-    findTree() {
-        for (let radius = 1; radius < 20; radius++) {
-            for (let dy = -radius; dy <= radius; dy++) {
-                for (let dx = -radius; dx <= radius; dx++) {
-                    const nx = Math.floor(this.x) + dx;
-                    const ny = Math.floor(this.y) + dy;
-                    if (nx >= 0 && nx < gameState.mapWidth && ny >= 0 && ny < gameState.mapHeight) {
-                        if (gameState.mapData[ny * gameState.mapWidth + nx] === TERRAIN.FOREST) {
-                            const path = Pathfinder.findPath(Math.floor(this.x), Math.floor(this.y), nx, ny);
-                            if (path && path.length > 0) {
-                                this.path = path;
-                                this.targetTree = { x: nx, y: ny };
-                                this.state = 'TO_TREE';
-                                return;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    chopTree() {
-        if (this.targetTree) {
-            const idx = this.targetTree.y * gameState.mapWidth + this.targetTree.x;
-            gameState.mapData[idx] = TERRAIN.GRASS;
-            drawTileOnOffscreen(this.targetTree.x, this.targetTree.y, TERRAIN.GRASS);
-            this.targetTree = null;
-        }
+        if (bestAction === 'FIGHT') this.state = 'TO_ENEMY';
+        else if (bestAction === 'SEEK_FOOD') this.state = 'SEEK_FOOD';
+        else if (bestAction === 'GATHER_WOOD') this.state = 'GATHER_WOOD';
     }
 
     moveAlongPath(dt) {
         if (this.path.length === 0) return true;
         this.isMoving = true;
         
-        const speed = 0.05; 
-        const distanceToMove = speed * dt;
+        const speed = getModifiedStat(0.05, 'speed', this.data.speciesId, []);
+        const distToMove = speed * dt;
+        const next = this.path[0];
+        const dx = next.x - this.data.x;
+        const dy = next.y - this.data.y;
+        const dist = Math.hypot(dx, dy);
 
-        const nextStep = this.path[0];
-        const dx = nextStep.x - this.x;
-        const dy = nextStep.y - this.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-
-        if (dist <= distanceToMove) {
-            this.x = nextStep.x; this.y = nextStep.y;
-            if(this.state === 'TO_ENEMY') this.path = []; // Don't pop if we're chasing
-            else this.path.shift();
+        if (dist <= distToMove) {
+            this.data.x = next.x;
+            this.data.y = next.y;
+            this.path.shift();
         } else {
-            this.x += (dx / dist) * distanceToMove;
-            this.y += (dy / dist) * distanceToMove;
+            this.data.x += (dx / dist) * distToMove;
+            this.data.y += (dy / dist) * distToMove;
+            if (Math.abs(dx) > 0.01) this.facingRight = dx > 0;
         }
-        if (Math.abs(dx) > 0.01) this.facingRight = dx > 0;
         return this.path.length === 0;
     }
 
     draw(ctx) {
-        if (this.isDead) return;
-        const sprite = this.kingdom.unitSprites[this.gender];
+        if (this.data.isDead) return;
+        
+        const k = simManager.getKingdom(this.data.kingdomId);
+        if (!k) return;
+        
+        const sprite = gameState.speciesSprites[this.data.speciesId][this.data.gender];
         if (!sprite) return;
         
         let bob = Math.sin(this.walkCycle * Math.PI) * 0.1;
@@ -179,13 +194,15 @@ class Unit {
         
         ctx.drawImage(sprite, -0.5, -1.0, 1, 1);
         
-        // Health bar if damaged
-        if (this.health < this.maxHealth) {
+        if (this.data.health < this.data.maxHealth) {
             ctx.fillStyle = '#f00';
             ctx.fillRect(-0.5, -1.2, 1, 0.15);
             ctx.fillStyle = '#0f0';
-            ctx.fillRect(-0.5, -1.2, 1 * (this.health / this.maxHealth), 0.15);
+            ctx.fillRect(-0.5, -1.2, 1 * (this.data.health / this.data.maxHealth), 0.15);
         }
+        
+        ctx.fillStyle = k.color;
+        ctx.fillRect(-0.3, 0.8, 0.6, 0.1);
         
         ctx.restore();
     }
