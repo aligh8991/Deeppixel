@@ -12,8 +12,8 @@ interface PixiGameProps {
 const TILE_SIZE = 16; 
 
 const SPRITES = {
-  // UPDATED: Moved one tile to the right (x: 32) to grab the full tree instead of the stump
-  TREE: { x: 32, y: 16, w: 16, h: 16 }, 
+  // UPDATED: Try x: 0, y: 32. If it's still wrong, try x: 16, y: 32, etc.
+  TREE: { x: 0, y: 32, w: 16, h: 16 }, 
   HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
   UNITS: {
     RED:    { x: 512, y: 16, w: 16, h: 16 },
@@ -39,7 +39,8 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
   
   const unitGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
-  const buildingGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
+  // Changed to store multiple buildings per kingdom
+  const buildingGraphics = useRef<Map<string, PIXI.Sprite>>(new Map());
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -153,7 +154,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         
         if (terrain === 4) {
           if (treeCanvasRef.current) {
-            // Draw tree
             ctx.drawImage(treeCanvasRef.current, x * TILE_SIZE, y * TILE_SIZE - (TILE_SIZE/2), TILE_SIZE, TILE_SIZE); 
           } else {
             ctx.fillStyle = '#2a5c2a'; 
@@ -212,29 +212,37 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       return texturesRef.current['UNIT_YELLOW'];
     };
 
+    // Render ALL buildings for ALL kingdoms
     for (let k of kingdoms) {
-      if (!buildingGraphics.current.has(k.id)) {
-        const hasTex = texturesRef.current['HOUSE'];
-        const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
-        
-        if (hasTex) {
-            houseSprite.width = 32; 
-            houseSprite.height = 32;
-        } else { 
-            houseSprite.width = 24; 
-            houseSprite.height = 24; 
-        }
-        
-        houseSprite.tint = k.color; 
-        houseSprite.anchor.set(0.5, 0.8);
-        houseSprite.x = (k.baseX + 0.5) * TILE_SIZE;
-        houseSprite.y = (k.baseY + 0.5) * TILE_SIZE;
-        
-        entityLayer.addChild(houseSprite);
-        buildingGraphics.current.set(k.id, houseSprite);
+      if (k.buildings) {
+        k.buildings.forEach((b: any, index: number) => {
+          const bId = `${k.id}_${index}`; // unique ID for every building
+          
+          if (!buildingGraphics.current.has(bId)) {
+            const hasTex = texturesRef.current['HOUSE'];
+            const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
+            
+            if (hasTex) {
+                houseSprite.width = 32; 
+                houseSprite.height = 32;
+            } else { 
+                houseSprite.width = 24; 
+                houseSprite.height = 24; 
+            }
+            
+            houseSprite.tint = k.color; 
+            houseSprite.anchor.set(0.5, 0.8);
+            houseSprite.x = (b.x + 0.5) * TILE_SIZE;
+            houseSprite.y = (b.y + 0.5) * TILE_SIZE;
+            
+            entityLayer.addChild(houseSprite);
+            buildingGraphics.current.set(bId, houseSprite);
+          }
+        });
       }
     }
 
+    // Render Units
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
         const tex = getUnitTexture(u.color);
