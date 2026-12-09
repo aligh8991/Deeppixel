@@ -68,17 +68,14 @@ const PixiGame = () => {
 
     // Touch / Pointer Events
     canvas.addEventListener('pointerdown', (e) => {
-      // Prevent default to stop mobile browser scrolling/pinching the page itself
       e.preventDefault(); 
       if (e.pointerType === 'touch') {
-        // Handle multi-touch for pinch
         if (e.isPrimary) {
           isDragging = true;
           lastX = e.clientX;
           lastY = e.clientY;
         }
       } else {
-        // Mouse
         isDragging = true;
         lastX = e.clientX;
         lastY = e.clientY;
@@ -97,7 +94,8 @@ const PixiGame = () => {
       }
     });
 
-    canvas.addEventListener('pointerup', (e) => {
+    // FIXED: Removed 'e' from the parameter list since it's not used
+    canvas.addEventListener('pointerup', () => {
       isDragging = false;
     });
 
@@ -140,14 +138,22 @@ const PixiGame = () => {
         
         if (initialPinchDistance > 0) {
           const scaleFactor = currentDistance / initialPinchDistance;
-          const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 5)); // Clamp zoom
+          const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 5)); 
           
-          // Zoom towards the center of the pinch
+          // FIXED: Properly use the pinch center to zoom inwards/outwards
           const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
           const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-          
-          // Optional: adjust worldContainer position based on new scale for smooth zooming
+
+          // Calculate the world position of the pinch center BEFORE scaling
+          const worldX = (centerX - worldContainer.x) / worldContainer.scale.x;
+          const worldY = (centerY - worldContainer.y) / worldContainer.scale.y;
+
+          // Apply the new scale
           worldContainer.scale.set(newScale);
+
+          // Adjust the worldContainer position so the pinch center stays under the fingers
+          worldContainer.x = centerX - worldX * newScale;
+          worldContainer.y = centerY - worldY * newScale;
         }
       } 
       // Handle Single Finger Panning
