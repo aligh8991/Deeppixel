@@ -1,7 +1,8 @@
 // This is the Web Worker. It runs in the background.
 
 self.onmessage = (event) => {
-  const { type, payload } = event.data;
+  // FIXED: Removed 'payload' because we aren't using it yet in Phase 1.
+  const { type } = event.data; 
 
   if (type === 'INIT_WORLD') {
     const size = 256;
