@@ -1,38 +1,47 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import PixiGame from './components/PixiGame'
 
 function App() {
   const [gameStarted, setGameStarted] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
-  const [worker, setWorker] = useState<Worker | null>(null) 
+  const workerRef = useRef<Worker | null>(null)
+  
   const [kingdomStats, setKingdomStats] = useState<{color: string, wood: number, food: number}[]>([])
   const [activeTool, setActiveTool] = useState<string>('inspect')
 
   useEffect(() => {
     if (!gameStarted) return;
 
-    const w = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
-    setWorker(w);
+    // Only create the worker if it doesn't exist yet
+    if (!workerRef.current) {
+      workerRef.current = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
+      
+      workerRef.current.onmessage = (event) => {
+        if (event.data.type === 'STATE_UPDATE') {
+          const { kingdoms } = event.data.payload;
+          setKingdomStats(kingdoms.map((k: any) => ({ 
+            color: k.color, 
+            wood: Math.floor(k.wood), 
+            food: Math.floor(k.food) 
+          })));
+        }
+      };
+    }
 
-    w.onmessage = (event) => {
-      if (event.data.type === 'STATE_UPDATE') {
-        const { kingdoms } = event.data.payload;
-        setKingdomStats(kingdoms.map((k: any) => ({ color: k.color, wood: Math.floor(k.wood), food: Math.floor(k.food) })));
-      }
+    return () => {
+      // Only terminate on actual unmount if needed, but keeping it alive prevents React Strict Mode bugs
+      // workerRef.current?.terminate();
     };
-
-    return () => w.terminate();
   }, [gameStarted]);
 
   const togglePause = () => {
     const newPausedState = !isPaused;
     setIsPaused(newPausedState);
-    worker?.postMessage({ type: 'TOGGLE_PAUSE', payload: { isPaused: newPausedState } });
+    workerRef.current?.postMessage({ type: 'TOGGLE_PAUSE', payload: { isPaused: newPausedState } });
   };
 
   const handleToolClick = (tool: string) => {
     setActiveTool(tool);
-    // We will send this tool to PixiGame so it knows how to handle clicks on the map
   };
 
   return (
@@ -46,16 +55,15 @@ function App() {
       
       {gameStarted && (
         <>
-          <PixiGame worker={worker} activeTool={activeTool} />
+          {/* Pass the worker directly from the ref */}
+          <PixiGame worker={workerRef.current} activeTool={activeTool} />
           
-          {/* Top Bar */}
           <div className="top-bar">
             <button className="icon-btn" onClick={togglePause}>
               <i className={`fa-solid ${isPaused ? 'fa-play' : 'fa-pause'}`}></i>
             </button>
           </div>
 
-          {/* Kingdom Stats HUD */}
           <div className="stats-hud">
             {kingdomStats.map((k, i) => (
               <div key={i} className="stat-pill" style={{ borderColor: k.color }}>
@@ -65,7 +73,6 @@ function App() {
             ))}
           </div>
 
-          {/* God Toolbar */}
           <div className="god-toolbar">
             <button className={`action-btn ${activeTool === 'spawn_human' ? 'active' : ''}`} onClick={() => handleToolClick('spawn_human')}>
               👤 Human
