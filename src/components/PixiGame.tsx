@@ -41,7 +41,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
 
     const init = async () => {
       try {
-        // 1. Initialize Pixi
         const app = new PIXI.Application({
           resizeTo: window,
           backgroundColor: 0x111111,
@@ -50,7 +49,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         containerRef.current!.appendChild(app.view as unknown as Node);
         appRef.current = app;
 
-        // 2. Load Assets (Safe Fallback)
         try {
           setDebugMsg("Loading assets...");
           const basePath = import.meta.env.BASE_URL; 
@@ -78,13 +76,11 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
 
         if (!isMounted) return;
 
-        // 3. Create Worker directly here
         setDebugMsg("Starting Worker...");
         const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
         workerRef.current = w;
         onWorkerReady(w);
 
-        // 4. Attach Message Listener
         w.onmessage = (event) => {
           const { type, payload } = event.data;
           if (type === 'WORLD_GENERATED') {
@@ -100,7 +96,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           }
         };
 
-        // 5. Tell worker to start generating
         w.postMessage({ type: 'INIT_WORLD' });
 
       } catch (err: any) {
@@ -116,7 +111,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       appRef.current?.destroy(true, { children: true });
       workerRef.current?.terminate();
     };
-  }, []); // Empty dependency array ensures this runs exactly once
+  }, []); 
 
   const renderMap = (size: number, mapData: Uint8Array) => {
     const app = appRef.current;
