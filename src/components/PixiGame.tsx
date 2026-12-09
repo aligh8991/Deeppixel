@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as PIXI from 'pixi.js';
 
+// CRITICAL FIX: Force nearest-neighbor scaling so pixel art stays sharp
+PIXI.BaseTexture.defaultOptions.scaleMode = PIXI.SCALE_MODES.NEAREST;
+
 interface PixiGameProps {
   onWorkerReady: (worker: Worker) => void;
   onStatsUpdate: (stats: { color: string, wood: number }[]) => void;
@@ -45,6 +48,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           resizeTo: window,
           backgroundColor: 0x111111,
           antialias: false,
+          roundPixels: true, // Helps keep things crisp
         });
         containerRef.current!.appendChild(app.view as unknown as Node);
         appRef.current = app;
@@ -132,6 +136,9 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     const ctx = canvas.getContext('2d')!;
     mapCanvasRef.current = canvas;
 
+    // Draw with smoothing disabled for the canvas as well
+    ctx.imageSmoothingEnabled = false;
+
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
 
     for (let y = 0; y < size; y++) {
@@ -142,7 +149,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         
         if (terrain === 4) {
           if (treeCanvasRef.current) {
-            ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
+            ctx.drawImage(treeCanvasRef.current, x - 0.2, y - 0.2, 1.4, 1.4); 
           } else {
             ctx.fillStyle = '#2a5c2a'; 
             ctx.fillRect(x, y, 1, 1);
@@ -152,6 +159,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     }
 
     const texture = PIXI.Texture.from(canvas);
+    texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST; // Force nearest
     mapTextureRef.current = texture;
     
     const mapSprite = new PIXI.Sprite(texture);
@@ -178,7 +186,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     
     if (terrain === 4) {
       if (treeCanvasRef.current) {
-        ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5);
+        ctx.drawImage(treeCanvasRef.current, x - 0.2, y - 0.2, 1.4, 1.4);
       } else {
         ctx.fillStyle = '#2a5c2a';
         ctx.fillRect(x, y, 1, 1);
@@ -204,8 +212,14 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const hasTex = texturesRef.current['HOUSE'];
         const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
         
-        if (hasTex) houseSprite.scale.set(0.25 * 4); 
-        else { houseSprite.width = 12; houseSprite.height = 12; }
+        // Made the house slightly larger so it's visible
+        if (hasTex) {
+            houseSprite.width = 24;
+            houseSprite.height = 24;
+        } else { 
+            houseSprite.width = 16; 
+            houseSprite.height = 16; 
+        }
         
         houseSprite.tint = k.color; 
         houseSprite.anchor.set(0.5, 0.8);
@@ -222,8 +236,15 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
         
-        if (tex) unitSprite.scale.set(0.35 * 4); 
-        else { unitSprite.width = 6; unitSprite.height = 6; unitSprite.tint = u.color; }
+        // Made units larger so you can actually see them
+        if (tex) {
+            unitSprite.width = 12; 
+            unitSprite.height = 12;
+        } else { 
+            unitSprite.width = 8; 
+            unitSprite.height = 8; 
+            unitSprite.tint = u.color; 
+        }
         
         unitSprite.anchor.set(0.5, 0.8); 
         entityLayer.addChild(unitSprite);
