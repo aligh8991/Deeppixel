@@ -9,9 +9,14 @@ const PixiGame = ({ worker }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
-  const unitGraphics = useRef<Map<number, PIXI.Graphics>>(new Map());
+  
+  // Containers for different entity types
+  const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mapTextureRef = useRef<PIXI.Texture | null>(null);
+  
+  const unitGraphics = useRef<Map<number, PIXI.Container>>(new Map());
+  const buildingGraphics = useRef<Map<number, PIXI.Container>>(new Map());
 
-  // 1. Initialize PixiJS Canvas
   useEffect(() => {
     if (!containerRef.current) return;
     
@@ -29,26 +34,28 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     };
   }, []);
 
-  // 2. Listen to Worker Messages
   useEffect(() => {
     if (!worker || !appRef.current) return;
-    const app = appRef.current;
 
     worker.onmessage = (event) => {
       const { type, payload } = event.data;
       
       if (type === 'WORLD_GENERATED') {
-        renderMap(payload.size, payload.mapData, app);
+        renderMap(payload.size, payload.mapData);
       }
-      
       if (type === 'STATE_UPDATE') {
-        updateUnits(payload.units);
+        updateEntities(payload.units, payload.kingdoms);
+      }
+      if (type === 'TILE_UPDATED') {
+        updateMapTile(payload.x, payload.y, payload.terrain);
       }
     };
   }, [worker]);
 
-  const renderMap = (size: number, mapData: Uint8Array, app: PIXI.Application) => {
-    // Clear existing map if this is a reload
+  // --- MAP RENDERING & UPDATING ---
+  const renderMap = (size: number, mapData: Uint8Array) => {
+    const app = appRef.current!;
+    
     if (worldContainerRef.current) {
       app.stage.removeChild(worldContainerRef.current);
       worldContainerRef.current.destroy({ children: true });
@@ -58,50 +65,113 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     app.stage.addChild(worldContainer);
     worldContainerRef.current = worldContainer;
 
-    const scale = 4; 
-    const graphics = new PIXI.Graphics();
+    // Create a canvas for the map
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    mapCanvasRef.current = canvas;
+
     const colors = {
-      0: 0x1e3a5f, 1: 0x2a528a, 2: 0xe3d5a5, 3: 0x4a7c36, 
-      4: 0x2a5c2a, 5: 0x6b6b6b, 6: 0xffffff
+      0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 
+      3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff'
     };
 
-    // Draw map tiles
+    // Draw initial map
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const terrain = mapData[y * size + x];
-        graphics.beginFill(colors[terrain as keyof typeof colors] || 0x000000);
-        graphics.drawRect(x * scale, y * scale, scale, scale);
+        ctx.fillStyle = colors[mapData[y * size + x] as keyof typeof colors] || '#000';
+        ctx.fillRect(x, y, 1, 1);
       }
     }
-    graphics.endFill();
-    worldContainer.addChild(graphics);
+
+    const texture = PIXI.Texture.from(canvas);
+    mapTextureRef.current = texture;
+    
+    const mapSprite = new PIXI.Sprite(texture);
+    mapSprite.scale.set(4);
+    worldContainer.addChild(mapSprite);
+
+    // Add a layer for buildings and units above the map
+    const entityLayer = new PIXI.Container();
+    entityLayer.name = 'entityLayer';
+    worldContainer.addChild(entityLayer);
 
     // Center Camera
-    worldContainer.x = window.innerWidth / 2 - (size * scale) / 2;
-    worldContainer.y = window.innerHeight / 2 - (size * scale) / 2;
+    worldContainer.x = window.innerWidth / 2 - (size * 4) / 2;
+    worldContainer.y = window.innerHeight / 2 - (size * 4) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
   };
 
-  const updateUnits = (units: any[]) => {
-    const wc = worldContainerRef.current;
-    if (!wc) return;
+  const updateMapTile = (x: number, y: number, terrain: number) => {
+    const ctx = mapCanvasRef.current?.getContext('2d');
+    if (!ctx) return;
 
-    for (let u of units) {
-      let graphic = unitGraphics.current.get(u.id);
-      
-      if (!graphic) {
-        graphic = new PIXI.Graphics();
-        graphic.beginFill(0xff0000);
-        graphic.drawCircle(0, 0, 4); // Red dots
-        graphic.endFill();
-        wc.addChild(graphic);
-        unitGraphics.current.set(u.id, graphic);
+    const colors = {
+      0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 
+      3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff'
+    };
+
+    ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
+    ctx.fillRect(x, y, 1, 1);
+    
+    if (mapTextureRef.current) {
+      mapTextureRef.current.update();
+    }
+  };
+
+  // --- ENTITY RENDERING (Procedural Sprites) ---
+  const updateEntities = (units: any[], kingdoms: any[]) => {
+    const worldContainer = worldContainerRef.current;
+    const entityLayer = worldContainer?.getChildByName('entityLayer') as PIXI.Container;
+    if (!entityLayer) return;
+
+    // 1. Render Kingdoms (Town Centers)
+    for (let k of kingdoms) {
+      if (!buildingGraphics.current.has(k.id)) {
+        const house = new PIXI.Graphics();
+        // Draw a simple house
+        house.beginFill(0x8b5a2b); // Wood
+        house.drawRect(0, 0, 8, 8);
+        house.beginFill(k.color as any); // Roof color
+        house.drawPolygon([-2, 0, 4, -6, 10, 0]);
+        house.endFill();
+        
+        house.x = k.baseX * 4;
+        house.y = k.baseY * 4;
+        entityLayer.addChild(house);
+        buildingGraphics.current.set(k.id, house);
       }
-      
-      // Move unit to its new position
-      graphic.x = u.x * 4;
-      graphic.y = u.y * 4;
+    }
+
+    // 2. Render Units
+    for (let u of units) {
+      if (!unitGraphics.current.has(u.id)) {
+        const unitContainer = new PIXI.Container();
+        
+        const body = new PIXI.Graphics();
+        body.beginFill(u.color as any);
+        body.drawCircle(0, 0, 3); // 3px radius
+        body.endFill();
+        
+        // Add a tiny white dot for the head to give direction
+        const head = new PIXI.Graphics();
+        head.beginFill(0xffffff);
+        head.drawCircle(0, -2, 1.5);
+        head.endFill();
+
+        unitContainer.addChild(body);
+        unitContainer.addChild(head);
+        
+        entityLayer.addChild(unitContainer);
+        unitGraphics.current.set(u.id, unitContainer);
+      }
+
+      const graphic = unitGraphics.current.get(u.id)!;
+      // Multiply by 4 because the map is scaled by 4
+      graphic.x = (u.x + 0.5) * 4; 
+      graphic.y = (u.y + 0.5) * 4;
     }
   };
 
@@ -163,7 +233,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         const currentDistance = Math.sqrt(dx * dx + dy * dy);
         if (initialPinchDistance > 0) {
           const scaleFactor = currentDistance / initialPinchDistance;
-          const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 5)); 
+          const newScale = Math.max(0.5, Math.min(initialScale * scaleFactor, 8)); 
           const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
           const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
           const worldX = (centerX - worldContainer.x) / worldContainer.scale.x;
