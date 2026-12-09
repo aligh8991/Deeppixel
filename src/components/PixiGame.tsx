@@ -4,49 +4,27 @@ import * as PIXI from 'pixi.js';
 PIXI.BaseTexture.defaultOptions.scaleMode = PIXI.SCALE_MODES.NEAREST;
 
 interface PixiGameProps {
-  onWorkerReady: (worker: Worker) => void;
-  onStatsUpdate: (stats: { color: string, wood: number }[]) => void;
+  worker: Worker | null;
+  activeTool: string;
 }
 
 const TILE_SIZE = 16; 
 
-const SPRITES = {
-  // Based on your description: "second to last row at the left bottom"
-  // If this is still wrong, try y: 384, y: 416, or x: 32
-  TREE: { x: 16, y: 400, w: 16, h: 16 }, 
-  HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
-  UNITS: {
-    RED:    { x: 512, y: 16, w: 16, h: 16 },
-    BLUE:   { x: 560, y: 16, w: 16, h: 16 }, 
-    PURPLE: { x: 608, y: 16, w: 16, h: 16 },
-    ORANGE: { x: 656, y: 16, w: 16, h: 16 },
-    YELLOW: { x: 704, y: 16, w: 16, h: 16 },
-  }
-};
-
-const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
+const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
-  const workerRef = useRef<Worker | null>(null);
   
   const [debugMsg, setDebugMsg] = useState("Initializing Engine...");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
-  const texturesRef = useRef<Record<string, PIXI.Texture>>({});
-  const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); 
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
-  const waterLayerRef = useRef<PIXI.Container | null>(null); // Ref for animated water
   
-  const unitGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
-  const buildingGraphics = useRef<Map<string, PIXI.Sprite>>(new Map());
-  
-  // Health bars
-  const healthBars = useRef<Map<number, PIXI.Graphics>>(new Map());
+  const unitGraphics = useRef<Map<number, PIXI.Graphics>>(new Map());
+  const buildingGraphics = useRef<Map<string, PIXI.Graphics>>(new Map());
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !worker) return;
     let isMounted = true;
 
     const init = async () => {
@@ -62,46 +40,13 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         containerRef.current!.appendChild(app.view as unknown as Node);
         appRef.current = app;
 
-        try {
-          setDebugMsg("Loading assets...");
-          const basePath = import.meta.env.BASE_URL; 
-          const sheetMain = await PIXI.Assets.load(`${basePath}assets/spritesheet_main.png`);
-          
-          if (!isMounted) return;
-          
-          texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
-          texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
-          
-          Object.entries(SPRITES.UNITS).forEach(([color, coords]) => {
-            texturesRef.current[`UNIT_${color}`] = new PIXI.Texture(
-              sheetMain.baseTexture, 
-              new PIXI.Rectangle(coords.x, coords.y, coords.w, coords.h)
-            );
-          });
-
-          const tempTreeSprite = new PIXI.Sprite(texturesRef.current['TREE']);
-          treeCanvasRef.current = app.renderer.extract.canvas(tempTreeSprite) as HTMLCanvasElement;
-          setDebugMsg("Assets loaded.");
-        } catch (err: any) {
-          console.warn("Asset load failed, using fallbacks.", err);
-          setDebugMsg("Assets failed. Using fallback shapes.");
-        }
-
-        if (!isMounted) return;
-
-        setDebugMsg("Starting Worker...");
-        const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
-        workerRef.current = w;
-        onWorkerReady(w);
-
-        w.onmessage = (event) => {
+        worker.onmessage = (event) => {
           const { type, payload } = event.data;
           if (type === 'WORLD_GENERATED') {
             setDebugMsg("");
             renderMap(payload.size, payload.mapData);
           }
           if (type === 'STATE_UPDATE') {
-            onStatsUpdate(payload.kingdoms.map((k: any) => ({ color: k.color, wood: k.wood })));
             updateEntities(payload.units, payload.kingdoms);
           }
           if (type === 'TILE_UPDATED') {
@@ -109,11 +54,10 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           }
         };
 
-        w.postMessage({ type: 'INIT_WORLD' });
+        worker.postMessage({ type: 'INIT_WORLD' });
 
       } catch (err: any) {
         console.error(err);
-        setErrorMsg(err.message || "Unknown error occurred during setup.");
       }
     };
 
@@ -122,9 +66,8 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     return () => {
       isMounted = false;
       appRef.current?.destroy(true, { children: true });
-      workerRef.current?.terminate();
     };
-  }, []); 
+  }, [worker]); 
 
   const renderMap = (size: number, mapData: Uint8Array) => {
     const app = appRef.current;
@@ -139,7 +82,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     app.stage.addChild(worldContainer);
     worldContainerRef.current = worldContainer;
 
-    // 1. Terrain Layer (Static)
     const canvas = document.createElement('canvas');
     canvas.width = size * TILE_SIZE;
     canvas.height = size * TILE_SIZE;
@@ -148,7 +90,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
 
     ctx.imageSmoothingEnabled = false;
 
-    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
+    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff' };
 
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -156,13 +98,21 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
         ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         
+        // Draw Tree
         if (terrain === 4) {
-          if (treeCanvasRef.current) {
-            ctx.drawImage(treeCanvasRef.current, x * TILE_SIZE, y * TILE_SIZE - (TILE_SIZE/2), TILE_SIZE, TILE_SIZE); 
-          } else {
-            ctx.fillStyle = '#2a5c2a'; 
-            ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-          }
+          ctx.fillStyle = '#1b421b'; 
+          ctx.beginPath();
+          ctx.arc(x * TILE_SIZE + 8, y * TILE_SIZE + 8, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Draw Mountain
+        else if (terrain === 5) {
+          ctx.fillStyle = '#4a4a4a'; 
+          ctx.beginPath();
+          ctx.moveTo(x * TILE_SIZE, y * TILE_SIZE + 16);
+          ctx.lineTo(x * TILE_SIZE + 8, y * TILE_SIZE);
+          ctx.lineTo(x * TILE_SIZE + 16, y * TILE_SIZE + 16);
+          ctx.fill();
         }
       }
     }
@@ -175,12 +125,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     mapSprite.scale.set(1);
     worldContainer.addChild(mapSprite);
 
-    // 2. Animated Water Layer (Overlay)
-    const waterLayer = new PIXI.Container();
-    worldContainer.addChild(waterLayer);
-    waterLayerRef.current = waterLayer;
-
-    // 3. Entities Layer
     const entityLayer = new PIXI.Container();
     entityLayer.name = 'entityLayer';
     worldContainer.addChild(entityLayer);
@@ -189,36 +133,24 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     worldContainer.y = window.innerHeight / 2 - (size * TILE_SIZE) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
-    
-    // Start water animation loop
-    let time = 0;
-    app.ticker.add((delta) => {
-        time += 0.05 * delta;
-        // Animate water by shifting a repeating texture or drawing lines
-        // For performance, we just move some graphics objects if we had them.
-        // Here we just apply a slight alpha pulsing to the water layer for a "shimmer"
-        if(waterLayerRef.current) {
-            waterLayerRef.current.alpha = 0.9 + Math.sin(time) * 0.1;
-        }
-    });
   };
 
   const updateMapTile = (x: number, y: number, terrain: number) => {
     const ctx = mapCanvasRef.current?.getContext('2d');
     if (!ctx) return;
 
-    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
-    ctx.fillStyle = colors[3]; 
-    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#2a5c2a', 5: '#6b6b6b', 6: '#ffffff' };
     
+    ctx.fillStyle = colors[terrain as keyof typeof colors]; 
+    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+
     if (terrain === 4) {
-      if (treeCanvasRef.current) {
-        ctx.drawImage(treeCanvasRef.current, x * TILE_SIZE, y * TILE_SIZE - (TILE_SIZE/2), TILE_SIZE, TILE_SIZE);
-      } else {
-        ctx.fillStyle = '#2a5c2a';
-        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-      }
+      ctx.fillStyle = '#1b421b'; 
+      ctx.beginPath();
+      ctx.arc(x * TILE_SIZE + 8, y * TILE_SIZE + 8, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
+    
     if (mapTextureRef.current) mapTextureRef.current.update();
   };
 
@@ -226,82 +158,103 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     const entityLayer = worldContainerRef.current?.getChildByName('entityLayer') as PIXI.Container;
     if (!entityLayer) return;
 
-    const getUnitTexture = (color: string) => {
-      if (color === '#e74c3c') return texturesRef.current['UNIT_RED'];
-      if (color === '#3498db') return texturesRef.current['UNIT_BLUE'];
-      if (color === '#9b59b6') return texturesRef.current['UNIT_PURPLE'];
-      if (color === '#e67e22') return texturesRef.current['UNIT_ORANGE'];
-      return texturesRef.current['UNIT_YELLOW'];
-    };
-
+    // Draw Buildings
     for (let k of kingdoms) {
       if (k.buildings) {
         k.buildings.forEach((b: any, index: number) => {
           const bId = `${k.id}_${index}`;
           if (!buildingGraphics.current.has(bId)) {
-            const hasTex = texturesRef.current['HOUSE'];
-            const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
+            const bGraphic = new PIXI.Graphics();
             
-            if (hasTex) { houseSprite.width = 32; houseSprite.height = 32; } 
-            else { houseSprite.width = 24; houseSprite.height = 24; }
+            if (b.type === 'towncenter') {
+                bGraphic.beginFill(0x8b5a2b); // Wood base
+                bGraphic.drawRect(-12, -12, 24, 24);
+                bGraphic.beginFill(k.color as any); // Roof
+                bGraphic.drawPolygon([-16, -12, 0, -24, 16, -12]);
+                bGraphic.endFill();
+            } else if (b.type === 'house') {
+                bGraphic.beginFill(0x6b4423); 
+                bGraphic.drawRect(-8, -8, 16, 16);
+                bGraphic.beginFill(k.color as any); 
+                bGraphic.drawPolygon([-10, -8, 0, -16, 10, -8]);
+                bGraphic.endFill();
+            } else if (b.type === 'farm') {
+                bGraphic.beginFill(0x5c4033); // Dirt
+                bGraphic.drawRect(-12, -12, 24, 24);
+                bGraphic.lineStyle(2, 0xa4c639); // Crops
+                for(let i=-8; i<=8; i+=8) bGraphic.moveTo(i, -10).lineTo(i, 10);
+            }
             
-            houseSprite.tint = k.color; 
-            houseSprite.anchor.set(0.5, 0.8);
-            houseSprite.x = (b.x + 0.5) * TILE_SIZE;
-            houseSprite.y = (b.y + 0.5) * TILE_SIZE;
-            
-            entityLayer.addChild(houseSprite);
-            buildingGraphics.current.set(bId, houseSprite);
+            bGraphic.x = (b.x + 0.5) * TILE_SIZE;
+            bGraphic.y = (b.y + 0.5) * TILE_SIZE;
+            entityLayer.addChild(bGraphic);
+            buildingGraphics.current.set(bId, bGraphic);
           }
         });
       }
     }
 
+    // Draw Units
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
-        const tex = getUnitTexture(u.color);
-        const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
+        const uGraphic = new PIXI.Graphics();
         
-        if (tex) { unitSprite.width = 16; unitSprite.height = 16; } 
-        else { unitSprite.width = 12; unitSprite.height = 12; unitSprite.tint = u.color; }
-        
-        unitSprite.anchor.set(0.5, 0.8); 
-        entityLayer.addChild(unitSprite);
-        unitGraphics.current.set(u.id, unitSprite);
+        // Body
+        uGraphic.beginFill(u.color as any);
+        if (u.species === 'orc') {
+            uGraphic.drawRect(-6, -6, 12, 12); // Orcs are blocky
+        } else {
+            uGraphic.drawCircle(0, 0, 6); // Humans are round
+        }
+        uGraphic.endFill();
 
-        // Create Health Bar
-        const hb = new PIXI.Graphics();
-        hb.beginFill(0xff0000);
-        hb.drawRect(-8, -20, 16, 3);
-        hb.endFill();
-        hb.beginFill(0x00ff00);
-        hb.drawRect(-8, -20, 16, 3); // Will be scaled based on health
-        hb.endFill();
-        entityLayer.addChild(hb);
-        healthBars.current.set(u.id, hb);
+        // Head
+        uGraphic.beginFill(0xffccbc);
+        uGraphic.drawCircle(0, -6, 4);
+        uGraphic.endFill();
+
+        // Health Bar BG
+        uGraphic.beginFill(0xff0000);
+        uGraphic.drawRect(-8, -16, 16, 3);
+        uGraphic.endFill();
+        
+        entityLayer.addChild(uGraphic);
+        unitGraphics.current.set(u.id, uGraphic);
       }
 
       const graphic = unitGraphics.current.get(u.id)!;
       graphic.x = (u.x + 0.5) * TILE_SIZE; 
       graphic.y = (u.y + 0.5) * TILE_SIZE;
-
-      // Update Health Bar
-      const hb = healthBars.current.get(u.id);
-      if (hb) {
-        hb.x = graphic.x;
-        hb.y = graphic.y;
-        // Scale the green bar based on health
-        hb.scale.x = Math.max(0, u.health / 100);
-        hb.visible = u.health < 100; // Only show if damaged
+      
+      // Update health bar fill
+      if (u.health < 100) {
+          graphic.removeChildren();
+          graphic.beginFill(u.color as any);
+          if (u.species === 'orc') graphic.drawRect(-6, -6, 12, 12);
+          else graphic.drawCircle(0, 0, 6);
+          graphic.endFill();
+          
+          graphic.beginFill(0xffccbc);
+          graphic.drawCircle(0, -6, 4);
+          graphic.endFill();
+          
+          graphic.beginFill(0xff0000);
+          graphic.drawRect(-8, -16, 16, 3);
+          graphic.beginFill(0x00ff00);
+          graphic.drawRect(-8, -16, 16 * (u.health/100), 3);
+          graphic.endFill();
       }
     }
   };
 
   const setupCameraControls = (canvas: HTMLCanvasElement, worldContainer: PIXI.Container) => {
-    // ... (Standard Pan & Zoom Controls) ...
     let isDragging = false; let lastX = 0; let lastY = 0; let initialPinchDistance = 0; let initialScale = 1;
+    let pointerDownX = 0; let pointerDownY = 0;
+
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault(); 
+      pointerDownX = e.clientX;
+      pointerDownY = e.clientY;
       if (e.pointerType === 'touch') { if (e.isPrimary) { isDragging = true; lastX = e.clientX; lastY = e.clientY; } } 
       else { isDragging = true; lastX = e.clientX; lastY = e.clientY; }
     });
@@ -309,7 +262,23 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       e.preventDefault();
       if (isDragging) { worldContainer.x += e.clientX - lastX; worldContainer.y += e.clientY - lastY; lastX = e.clientX; lastY = e.clientY; }
     });
-    canvas.addEventListener('pointerup', () => isDragging = false);
+    canvas.addEventListener('pointerup', (e) => {
+      isDragging = false;
+      // Handle Click / Tap
+      const distMoved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+      if (distMoved < 5) { // It was a click, not a drag
+        const rect = canvas.getBoundingClientRect();
+        const worldX = (e.clientX - rect.left - worldContainer.x) / worldContainer.scale.x;
+        const worldY = (e.clientY - rect.top - worldContainer.y) / worldContainer.scale.y;
+        const tileX = Math.floor(worldX / TILE_SIZE);
+        const tileY = Math.floor(worldY / TILE_SIZE);
+        
+        if (activeTool === 'spawn_human') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'human' } });
+        if (activeTool === 'spawn_orc') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'orc' } });
+        if (activeTool === 'spawn_tree') worker?.postMessage({ type: 'SPAWN_TREE', payload: { x: tileX, y: tileY } });
+        if (activeTool === 'water') worker?.postMessage({ type: 'TERRAFORM_WATER', payload: { x: tileX, y: tileY } });
+      }
+    });
     canvas.addEventListener('pointercancel', () => isDragging = false);
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault(); const zoomFactor = 1.1;
@@ -349,11 +318,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       {debugMsg && (
         <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace' }}>
           {debugMsg}
-        </div>
-      )}
-      {errorMsg && (
-        <div style={{ position: 'absolute', bottom: '20px', left: '20px', right: '20px', color: 'white', zIndex: 100, background: 'rgba(200,0,0,0.9)', padding: '15px', borderRadius: '10px', textAlign: 'center', fontFamily: 'monospace', fontSize: '14px', wordBreak: 'break-all' }}>
-          <strong>Error:</strong> {errorMsg}
         </div>
       )}
     </div>
