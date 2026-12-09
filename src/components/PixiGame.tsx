@@ -6,6 +6,7 @@ interface PixiGameProps {
 }
 
 // --- SPRITE SHEET COORDINATES ---
+// Note: If the assets don't load, the game automatically falls back to colored shapes.
 const SPRITES = {
   TREE: { x: 16, y: 208, w: 16, h: 16 }, 
   HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
@@ -22,10 +23,8 @@ const PixiGame = ({ worker }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [debugMsg, setDebugMsg] = useState("Initializing Pixi...");
   
-  // Texture Refs
   const texturesRef = useRef<Record<string, PIXI.Texture>>({});
   const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); 
   
@@ -35,10 +34,12 @@ const PixiGame = ({ worker }: PixiGameProps) => {
   const unitGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
   const buildingGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
 
-  // 1. Initialize PixiJS and Load Assets
+  // 1. Initialize PixiJS, Load Assets, and START the worker
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !worker) return;
     
+    let isMounted = true;
+
     const initPixi = async () => {
       const app = new PIXI.Application({
         resizeTo: window,
@@ -50,11 +51,11 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       appRef.current = app;
 
       try {
-        setDebugMsg("Loading spritesheet...");
-        // Using import.meta.env.BASE_URL ensures it works on GitHub Pages
-        const basePath = import.meta.env.BASE_URL; 
-        const sheetMain = await PIXI.Assets.load(`${basePath}assets/spritesheet_main.png`);
+        setDebugMsg("Loading assets...");
+        const sheetMain = await PIXI.Assets.load('./assets/spritesheet_main.png');
         
+        if (!isMounted) return;
+
         setDebugMsg("Slicing textures...");
         texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
         texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
@@ -71,38 +72,40 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         
         setDebugMsg("Assets loaded successfully.");
       } catch (err) {
-        console.error("Failed to load assets, falling back to solid colors:", err);
-        setDebugMsg("Failed to load spritesheet (404). Using solid colors.");
+        console.warn("Failed to load assets, falling back to solid colors:", err);
+        setDebugMsg("Asset load failed. Using fallback graphics.");
       } finally {
-        // CRITICAL FIX: Always stop loading, even if the image fails
-        setIsLoading(false); 
+        if (!isMounted) return;
+
+        // 2. CRITICAL FIX: Attach the listener BEFORE telling the worker to start
+        worker.onmessage = (event) => {
+          const { type, payload } = event.data;
+          if (type === 'WORLD_GENERATED') {
+            setDebugMsg("World generated. Rendering map...");
+            setTimeout(() => setDebugMsg(""), 1000); // Clear message after 1s
+            renderMap(payload.size, payload.mapData);
+          }
+          if (type === 'STATE_UPDATE') updateEntities(payload.units, payload.kingdoms);
+          if (type === 'TILE_UPDATED') updateMapTile(payload.x, payload.y, payload.terrain);
+        };
+
+        // 3. Now it is safe to tell the worker to generate the map!
+        worker.postMessage({ type: 'INIT_WORLD' });
       }
     };
 
     initPixi();
 
     return () => {
+      isMounted = false;
       appRef.current?.destroy(true, { children: true });
     };
-  }, []);
-
-  // 2. Listen to Worker Messages
-  useEffect(() => {
-    if (!worker || !appRef.current || isLoading) return;
-
-    worker.onmessage = (event) => {
-      const { type, payload } = event.data;
-      if (type === 'WORLD_GENERATED') {
-        setDebugMsg("World generated. Rendering map...");
-        renderMap(payload.size, payload.mapData);
-      }
-      if (type === 'STATE_UPDATE') updateEntities(payload.units, payload.kingdoms);
-      if (type === 'TILE_UPDATED') updateMapTile(payload.x, payload.y, payload.terrain);
-    };
-  }, [worker, isLoading]);
+  }, [worker]);
 
   const renderMap = (size: number, mapData: Uint8Array) => {
-    const app = appRef.current!;
+    const app = appRef.current;
+    if (!app) return;
+
     if (worldContainerRef.current) {
       app.stage.removeChild(worldContainerRef.current);
       worldContainerRef.current.destroy({ children: true });
@@ -134,8 +137,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
           if (treeCanvasRef.current) {
             ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
           } else {
-            // Fallback tree if asset failed to load
-            ctx.fillStyle = '#2a5c2a';
+            ctx.fillStyle = '#2a5c2a'; // Fallback tree
             ctx.fillRect(x, y, 1, 1);
           }
         }
@@ -157,7 +159,6 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     worldContainer.y = window.innerHeight / 2 - (size * 4) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
-    setDebugMsg(""); // Clear debug message once map is up
   };
 
   const updateMapTile = (x: number, y: number, terrain: number) => {
@@ -195,16 +196,16 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
     for (let k of kingdoms) {
       if (!buildingGraphics.current.has(k.id)) {
-        const houseSprite = new PIXI.Sprite(texturesRef.current['HOUSE'] || PIXI.Texture.WHITE);
+        const hasTex = texturesRef.current['HOUSE'];
+        const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
         
-        if (!texturesRef.current['HOUSE']) {
-            houseSprite.width = 16; houseSprite.height = 16; // Fallback size
-            houseSprite.tint = k.color;
-        } else {
+        if (hasTex) {
             houseSprite.scale.set(0.25 * 4); 
-            houseSprite.tint = k.color; 
+        } else {
+            houseSprite.width = 12; houseSprite.height = 12;
         }
         
+        houseSprite.tint = k.color; 
         houseSprite.anchor.set(0.5, 0.8);
         houseSprite.x = (k.baseX + 0.5) * 4;
         houseSprite.y = (k.baseY + 0.5) * 4;
@@ -222,7 +223,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         if (tex) {
             unitSprite.scale.set(0.35 * 4); 
         } else {
-            unitSprite.width = 8; unitSprite.height = 8;
+            unitSprite.width = 6; unitSprite.height = 6;
             unitSprite.tint = u.color;
         }
         
@@ -286,13 +287,13 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }}>
-      {(isLoading || debugMsg) && (
+      {debugMsg && (
         <div style={{ 
           position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', 
           color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px',
           textAlign: 'center', fontFamily: 'monospace'
         }}>
-          {debugMsg || "Loading..."}
+          {debugMsg}
         </div>
       )}
     </div>
