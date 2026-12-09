@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as PIXI from 'pixi.js';
 
-// CRITICAL FIX: Force nearest-neighbor scaling so pixel art stays sharp
+// Force nearest-neighbor scaling so pixel art stays sharp
 PIXI.BaseTexture.defaultOptions.scaleMode = PIXI.SCALE_MODES.NEAREST;
 
 interface PixiGameProps {
@@ -9,8 +9,11 @@ interface PixiGameProps {
   onStatsUpdate: (stats: { color: string, wood: number }[]) => void;
 }
 
+const TILE_SIZE = 16; 
+
 const SPRITES = {
-  TREE: { x: 16, y: 208, w: 16, h: 16 }, 
+  // UPDATED: Moved one tile to the right (x: 32) to grab the full tree instead of the stump
+  TREE: { x: 32, y: 16, w: 16, h: 16 }, 
   HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
   UNITS: {
     RED:    { x: 512, y: 16, w: 16, h: 16 },
@@ -48,6 +51,8 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           resizeTo: window,
           backgroundColor: 0x111111,
           antialias: false,
+          resolution: window.devicePixelRatio || 1, 
+          autoDensity: true,
         });
 
         containerRef.current!.appendChild(app.view as unknown as Node);
@@ -131,12 +136,11 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
     worldContainerRef.current = worldContainer;
 
     const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = size * TILE_SIZE;
+    canvas.height = size * TILE_SIZE;
     const ctx = canvas.getContext('2d')!;
     mapCanvasRef.current = canvas;
 
-    // Draw with smoothing disabled for the canvas
     ctx.imageSmoothingEnabled = false;
 
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
@@ -145,33 +149,34 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       for (let x = 0; x < size; x++) {
         const terrain = mapData[y * size + x];
         ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
-        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
         
         if (terrain === 4) {
           if (treeCanvasRef.current) {
-            ctx.drawImage(treeCanvasRef.current, x - 0.2, y - 0.2, 1.4, 1.4); 
+            // Draw tree
+            ctx.drawImage(treeCanvasRef.current, x * TILE_SIZE, y * TILE_SIZE - (TILE_SIZE/2), TILE_SIZE, TILE_SIZE); 
           } else {
             ctx.fillStyle = '#2a5c2a'; 
-            ctx.fillRect(x, y, 1, 1);
+            ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
           }
         }
       }
     }
 
     const texture = PIXI.Texture.from(canvas);
-    texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST; // Force nearest
+    texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST;
     mapTextureRef.current = texture;
     
     const mapSprite = new PIXI.Sprite(texture);
-    mapSprite.scale.set(4);
+    mapSprite.scale.set(1);
     worldContainer.addChild(mapSprite);
 
     const entityLayer = new PIXI.Container();
     entityLayer.name = 'entityLayer';
     worldContainer.addChild(entityLayer);
 
-    worldContainer.x = window.innerWidth / 2 - (size * 4) / 2;
-    worldContainer.y = window.innerHeight / 2 - (size * 4) / 2;
+    worldContainer.x = window.innerWidth / 2 - (size * TILE_SIZE) / 2;
+    worldContainer.y = window.innerHeight / 2 - (size * TILE_SIZE) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
   };
@@ -182,14 +187,14 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
 
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
     ctx.fillStyle = colors[3]; 
-    ctx.fillRect(x, y, 1, 1);
+    ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
     
     if (terrain === 4) {
       if (treeCanvasRef.current) {
-        ctx.drawImage(treeCanvasRef.current, x - 0.2, y - 0.2, 1.4, 1.4);
+        ctx.drawImage(treeCanvasRef.current, x * TILE_SIZE, y * TILE_SIZE - (TILE_SIZE/2), TILE_SIZE, TILE_SIZE);
       } else {
         ctx.fillStyle = '#2a5c2a';
-        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
       }
     }
     if (mapTextureRef.current) mapTextureRef.current.update();
@@ -213,17 +218,17 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
         
         if (hasTex) {
-            houseSprite.width = 24;
-            houseSprite.height = 24;
+            houseSprite.width = 32; 
+            houseSprite.height = 32;
         } else { 
-            houseSprite.width = 16; 
-            houseSprite.height = 16; 
+            houseSprite.width = 24; 
+            houseSprite.height = 24; 
         }
         
         houseSprite.tint = k.color; 
         houseSprite.anchor.set(0.5, 0.8);
-        houseSprite.x = (k.baseX + 0.5) * 4;
-        houseSprite.y = (k.baseY + 0.5) * 4;
+        houseSprite.x = (k.baseX + 0.5) * TILE_SIZE;
+        houseSprite.y = (k.baseY + 0.5) * TILE_SIZE;
         
         entityLayer.addChild(houseSprite);
         buildingGraphics.current.set(k.id, houseSprite);
@@ -236,11 +241,11 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
         
         if (tex) {
-            unitSprite.width = 12; 
-            unitSprite.height = 12;
+            unitSprite.width = 16; 
+            unitSprite.height = 16;
         } else { 
-            unitSprite.width = 8; 
-            unitSprite.height = 8; 
+            unitSprite.width = 12; 
+            unitSprite.height = 12; 
             unitSprite.tint = u.color; 
         }
         
@@ -250,8 +255,8 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
       }
 
       const graphic = unitGraphics.current.get(u.id)!;
-      graphic.x = (u.x + 0.5) * 4; 
-      graphic.y = (u.y + 0.5) * 4;
+      graphic.x = (u.x + 0.5) * TILE_SIZE; 
+      graphic.y = (u.y + 0.5) * TILE_SIZE;
     }
   };
 
@@ -287,7 +292,7 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
         const dx = e.touches[0].clientX - e.touches[1].clientX; const dy = e.touches[0].clientY - e.touches[1].clientY;
         const currentDistance = Math.sqrt(dx * dx + dy * dy);
         if (initialPinchDistance > 0) {
-          const scaleFactor = currentDistance / initialPinchDistance; const newScale = Math.max(0.5, Math.min(initialScale * scaleFactor, 8)); 
+          const scaleFactor = currentDistance / initialPinchDistance; const newScale = Math.max(0.2, Math.min(initialScale * scaleFactor, 4)); 
           const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2; const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
           const worldX = (centerX - worldContainer.x) / worldContainer.scale.x; const worldY = (centerY - worldContainer.y) / worldContainer.scale.y;
           worldContainer.scale.set(newScale); worldContainer.x = centerX - worldX * newScale; worldContainer.y = centerY - worldY * newScale;
