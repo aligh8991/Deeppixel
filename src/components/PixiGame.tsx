@@ -49,9 +49,6 @@ const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
           backgroundColor: 0x111111,
           antialias: false,
         });
-        
-        // FIXED: Set roundPixels on the renderer directly
-        app.renderer.roundPixels = true;
 
         containerRef.current!.appendChild(app.view as unknown as Node);
         appRef.current = app;
