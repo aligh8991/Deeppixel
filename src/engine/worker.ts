@@ -7,7 +7,7 @@ interface Unit {
   y: number;
   kingdomId: number;
   color: string;
-  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE';
+  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE' | 'WANDER';
   path: { x: number, y: number }[];
   targetTree: { x: number, y: number } | null;
   chopTimer: number;
@@ -21,8 +21,7 @@ interface Kingdom {
   baseY: number;
 }
 
-// --- STATE ---
-let mapSize = 512;
+let mapSize = 256; 
 let mapData = new Uint8Array(0);
 let units: Unit[] = [];
 let kingdoms: Kingdom[] = [];
@@ -31,16 +30,14 @@ let nextUnitId = 1;
 let nextKingdomId = 1;
 let gameLoopInterval: any = null;
 
-// Tree regrowth queue
 let regrowQueue: { x: number, y: number, timer: number }[] = [];
-
 const KINGDOM_COLORS = ['#e74c3c', '#3498db', '#9b59b6', '#e67e22', '#f1c40f'];
 
 self.onmessage = (event) => {
   const { type, payload } = event.data; 
 
   if (type === 'INIT_WORLD') {
-    mapSize = 256; // Reduced for better mobile performance with pathfinding
+    mapSize = 256; 
     mapData = new Uint8Array(mapSize * mapSize);
     const perlin = new PerlinNoise();
     const noiseScale = 0.03; 
@@ -52,11 +49,11 @@ self.onmessage = (event) => {
         noiseVal = (noiseVal * 0.75) + (detail * 0.25);
 
         let terrain = 0;
-        if (noiseVal >= 0.85) terrain = 5;      // Mountain
-        else if (noiseVal >= 0.70) terrain = 4; // Forest
-        else if (noiseVal >= 0.45) terrain = 3; // Grass
-        else if (noiseVal >= 0.40) terrain = 2; // Sand
-        else if (noiseVal >= 0.35) terrain = 1; // Shallow Water
+        if (noiseVal >= 0.85) terrain = 5;
+        else if (noiseVal >= 0.70) terrain = 4;
+        else if (noiseVal >= 0.45) terrain = 3;
+        else if (noiseVal >= 0.40) terrain = 2;
+        else if (noiseVal >= 0.35) terrain = 1;
         
         mapData[y * mapSize + x] = terrain;
       }
@@ -65,18 +62,24 @@ self.onmessage = (event) => {
     self.postMessage({ type: 'WORLD_GENERATED', payload: { size: mapSize, mapData } });
     
     if (gameLoopInterval) clearInterval(gameLoopInterval);
-    gameLoopInterval = setInterval(gameTick, 1000 / 20); // 20 ticks per second for AI
+    gameLoopInterval = setInterval(gameTick, 1000 / 20); 
   }
 
   if (type === 'SPAWN_KINGDOM') {
-    const x = Math.floor(mapSize / 2) + Math.floor(Math.random() * 20 - 10);
-    const y = Math.floor(mapSize / 2) + Math.floor(Math.random() * 20 - 10);
+    // Find a grass tile near the center
+    let x = Math.floor(mapSize / 2);
+    let y = Math.floor(mapSize / 2);
+    while(mapData[y * mapSize + x] !== 3 && mapData[y * mapSize + x] !== 2) {
+      x += Math.floor(Math.random() * 10 - 5);
+      y += Math.floor(Math.random() * 10 - 5);
+      if(x < 0) x = 0; if(x >= mapSize) x = mapSize - 1;
+      if(y < 0) y = 0; if(y >= mapSize) y = mapSize - 1;
+    }
+
     const color = KINGDOM_COLORS[kingdoms.length % KINGDOM_COLORS.length];
-    
     const kingdom: Kingdom = { id: nextKingdomId++, wood: 0, color, baseX: x, baseY: y };
     kingdoms.push(kingdom);
 
-    // Spawn 5 initial units
     for (let i = 0; i < 5; i++) {
       units.push({
         id: nextUnitId++, x: x, y: y, kingdomId: kingdom.id, color: color,
@@ -95,28 +98,24 @@ self.onmessage = (event) => {
 function gameTick() {
   if (isPaused) return;
 
-  // 1. Process Tree Regrowth
   for (let i = regrowQueue.length - 1; i >= 0; i--) {
     regrowQueue[i].timer -= 1;
     if (regrowQueue[i].timer <= 0) {
       const { x, y } = regrowQueue[i];
-      mapData[y * mapSize + x] = 4; // Back to Forest
+      mapData[y * mapSize + x] = 4;
       self.postMessage({ type: 'TILE_UPDATED', payload: { x, y, terrain: 4 } });
       regrowQueue.splice(i, 1);
     }
   }
 
-  // 2. Process Units
   for (let u of units) {
-    // --- STATE MACHINE ---
     if (u.state === 'IDLE') {
       const kingdom = kingdoms.find(k => k.id === u.kingdomId);
       if (!kingdom) continue;
 
-      // Look for forest nearby
       let bestTree = null;
       let bestDist = 9999;
-      const r = 20;
+      const r = 25;
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
           const nx = Math.floor(u.x) + dx;
@@ -139,13 +138,23 @@ function gameTick() {
           u.path = path;
           u.targetTree = bestTree;
           u.state = 'TO_TREE';
+        } else {
+          // Fallback wander if pathfinding fails
+          u.state = 'WANDER';
+          u.path = [{ x: u.x + (Math.random() * 5 - 2.5), y: u.y + (Math.random() * 5 - 2.5) }];
         }
+      } else {
+         u.state = 'WANDER';
+         u.path = [{ x: u.x + (Math.random() * 5 - 2.5), y: u.y + (Math.random() * 5 - 2.5) }];
       }
     } 
+    else if (u.state === 'WANDER') {
+      if (moveAlongPath(u)) u.state = 'IDLE';
+    }
     else if (u.state === 'TO_TREE') {
       if (moveAlongPath(u)) {
         u.state = 'CHOPPING';
-        u.chopTimer = 40; // 2 seconds at 20 tps
+        u.chopTimer = 40; 
       }
     } 
     else if (u.state === 'CHOPPING') {
@@ -153,8 +162,8 @@ function gameTick() {
       if (u.chopTimer <= 0) {
         if (u.targetTree) {
           const idx = u.targetTree.y * mapSize + u.targetTree.x;
-          mapData[idx] = 3; // Turn tree to grass
-          regrowQueue.push({ x: u.targetTree.x, y: u.targetTree.y, timer: 600 }); // Regrow in 30s
+          mapData[idx] = 3; 
+          regrowQueue.push({ x: u.targetTree.x, y: u.targetTree.y, timer: 600 }); 
           self.postMessage({ type: 'TILE_UPDATED', payload: { x: u.targetTree.x, y: u.targetTree.y, terrain: 3 } });
           
           u.targetTree = null;
