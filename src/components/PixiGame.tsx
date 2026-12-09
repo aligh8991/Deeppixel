@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import * as PIXI from 'pixi.js';
 
 interface PixiGameProps {
-  worker: Worker | null;
+  onWorkerReady: (worker: Worker) => void;
+  onStatsUpdate: (stats: { color: string, wood: number }[]) => void;
 }
 
-// --- SPRITE SHEET COORDINATES ---
-// Note: If the assets don't load, the game automatically falls back to colored shapes.
 const SPRITES = {
   TREE: { x: 16, y: 208, w: 16, h: 16 }, 
   HOUSE: { x: 0, y: 0, w: 32, h: 32 },   
@@ -19,88 +18,105 @@ const SPRITES = {
   }
 };
 
-const PixiGame = ({ worker }: PixiGameProps) => {
+const PixiGame = ({ onWorkerReady, onStatsUpdate }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
-  const [debugMsg, setDebugMsg] = useState("Initializing Pixi...");
+  const workerRef = useRef<Worker | null>(null);
+  
+  const [debugMsg, setDebugMsg] = useState("Initializing Engine...");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
   const texturesRef = useRef<Record<string, PIXI.Texture>>({});
   const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); 
-  
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
   
   const unitGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
   const buildingGraphics = useRef<Map<number, PIXI.Sprite>>(new Map());
 
-  // 1. Initialize PixiJS, Load Assets, and START the worker
   useEffect(() => {
-    if (!containerRef.current || !worker) return;
-    
+    if (!containerRef.current) return;
     let isMounted = true;
 
-    const initPixi = async () => {
-      const app = new PIXI.Application({
-        resizeTo: window,
-        backgroundColor: 0x111111,
-        antialias: false,
-      });
-      
-      containerRef.current!.appendChild(app.view as unknown as Node);
-      appRef.current = app;
-
+    const init = async () => {
       try {
-        setDebugMsg("Loading assets...");
-        const sheetMain = await PIXI.Assets.load('./assets/spritesheet_main.png');
-        
-        if (!isMounted) return;
-
-        setDebugMsg("Slicing textures...");
-        texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
-        texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
-        
-        Object.entries(SPRITES.UNITS).forEach(([color, coords]) => {
-          texturesRef.current[`UNIT_${color}`] = new PIXI.Texture(
-            sheetMain.baseTexture, 
-            new PIXI.Rectangle(coords.x, coords.y, coords.w, coords.h)
-          );
+        // 1. Initialize Pixi
+        const app = new PIXI.Application({
+          resizeTo: window,
+          backgroundColor: 0x111111,
+          antialias: false,
         });
+        containerRef.current!.appendChild(app.view as unknown as Node);
+        appRef.current = app;
 
-        const tempTreeSprite = new PIXI.Sprite(texturesRef.current['TREE']);
-        treeCanvasRef.current = app.renderer.extract.canvas(tempTreeSprite) as HTMLCanvasElement;
-        
-        setDebugMsg("Assets loaded successfully.");
-      } catch (err) {
-        console.warn("Failed to load assets, falling back to solid colors:", err);
-        setDebugMsg("Asset load failed. Using fallback graphics.");
-      } finally {
+        // 2. Load Assets (Safe Fallback)
+        try {
+          setDebugMsg("Loading assets...");
+          const basePath = import.meta.env.BASE_URL; 
+          const sheetMain = await PIXI.Assets.load(`${basePath}assets/spritesheet_main.png`);
+          
+          if (!isMounted) return;
+          
+          texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
+          texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
+          
+          Object.entries(SPRITES.UNITS).forEach(([color, coords]) => {
+            texturesRef.current[`UNIT_${color}`] = new PIXI.Texture(
+              sheetMain.baseTexture, 
+              new PIXI.Rectangle(coords.x, coords.y, coords.w, coords.h)
+            );
+          });
+
+          const tempTreeSprite = new PIXI.Sprite(texturesRef.current['TREE']);
+          treeCanvasRef.current = app.renderer.extract.canvas(tempTreeSprite) as HTMLCanvasElement;
+          setDebugMsg("Assets loaded.");
+        } catch (err: any) {
+          console.warn("Asset load failed, using fallbacks.", err);
+          setDebugMsg("Assets failed. Using fallback shapes.");
+        }
+
         if (!isMounted) return;
 
-        // 2. CRITICAL FIX: Attach the listener BEFORE telling the worker to start
-        worker.onmessage = (event) => {
+        // 3. Create Worker directly here
+        setDebugMsg("Starting Worker...");
+        const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' });
+        workerRef.current = w;
+        onWorkerReady(w);
+
+        // 4. Attach Message Listener
+        w.onmessage = (event) => {
           const { type, payload } = event.data;
           if (type === 'WORLD_GENERATED') {
-            setDebugMsg("World generated. Rendering map...");
-            setTimeout(() => setDebugMsg(""), 1000); // Clear message after 1s
+            setDebugMsg("");
             renderMap(payload.size, payload.mapData);
           }
-          if (type === 'STATE_UPDATE') updateEntities(payload.units, payload.kingdoms);
-          if (type === 'TILE_UPDATED') updateMapTile(payload.x, payload.y, payload.terrain);
+          if (type === 'STATE_UPDATE') {
+            onStatsUpdate(payload.kingdoms.map((k: any) => ({ color: k.color, wood: k.wood })));
+            updateEntities(payload.units, payload.kingdoms);
+          }
+          if (type === 'TILE_UPDATED') {
+            updateMapTile(payload.x, payload.y, payload.terrain);
+          }
         };
 
-        // 3. Now it is safe to tell the worker to generate the map!
-        worker.postMessage({ type: 'INIT_WORLD' });
+        // 5. Tell worker to start generating
+        w.postMessage({ type: 'INIT_WORLD' });
+
+      } catch (err: any) {
+        console.error(err);
+        setErrorMsg(err.message || "Unknown error occurred during setup.");
       }
     };
 
-    initPixi();
+    init();
 
     return () => {
       isMounted = false;
       appRef.current?.destroy(true, { children: true });
+      workerRef.current?.terminate();
     };
-  }, [worker]);
+  }, []); // Empty dependency array ensures this runs exactly once
 
   const renderMap = (size: number, mapData: Uint8Array) => {
     const app = appRef.current;
@@ -121,11 +137,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     const ctx = canvas.getContext('2d')!;
     mapCanvasRef.current = canvas;
 
-    const colors = {
-      0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 
-      3: '#4a7c36', 4: '#4a7c36', 
-      5: '#6b6b6b', 6: '#ffffff'
-    };
+    const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
 
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -137,7 +149,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
           if (treeCanvasRef.current) {
             ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
           } else {
-            ctx.fillStyle = '#2a5c2a'; // Fallback tree
+            ctx.fillStyle = '#2a5c2a'; 
             ctx.fillRect(x, y, 1, 1);
           }
         }
@@ -166,7 +178,6 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     if (!ctx) return;
 
     const colors = { 0: '#1e3a5f', 1: '#2a528a', 2: '#e3d5a5', 3: '#4a7c36', 4: '#4a7c36', 5: '#6b6b6b', 6: '#ffffff' };
-    
     ctx.fillStyle = colors[3]; 
     ctx.fillRect(x, y, 1, 1);
     
@@ -178,7 +189,6 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         ctx.fillRect(x, y, 1, 1);
       }
     }
-    
     if (mapTextureRef.current) mapTextureRef.current.update();
   };
 
@@ -199,11 +209,8 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         const hasTex = texturesRef.current['HOUSE'];
         const houseSprite = new PIXI.Sprite(hasTex || PIXI.Texture.WHITE);
         
-        if (hasTex) {
-            houseSprite.scale.set(0.25 * 4); 
-        } else {
-            houseSprite.width = 12; houseSprite.height = 12;
-        }
+        if (hasTex) houseSprite.scale.set(0.25 * 4); 
+        else { houseSprite.width = 12; houseSprite.height = 12; }
         
         houseSprite.tint = k.color; 
         houseSprite.anchor.set(0.5, 0.8);
@@ -220,15 +227,10 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
         
-        if (tex) {
-            unitSprite.scale.set(0.35 * 4); 
-        } else {
-            unitSprite.width = 6; unitSprite.height = 6;
-            unitSprite.tint = u.color;
-        }
+        if (tex) unitSprite.scale.set(0.35 * 4); 
+        else { unitSprite.width = 6; unitSprite.height = 6; unitSprite.tint = u.color; }
         
         unitSprite.anchor.set(0.5, 0.8); 
-        
         entityLayer.addChild(unitSprite);
         unitGraphics.current.set(u.id, unitSprite);
       }
@@ -294,6 +296,15 @@ const PixiGame = ({ worker }: PixiGameProps) => {
           textAlign: 'center', fontFamily: 'monospace'
         }}>
           {debugMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div style={{ 
+          position: 'absolute', bottom: '20px', left: '20px', right: '20px', 
+          color: 'white', zIndex: 100, background: 'rgba(200,0,0,0.9)', padding: '15px', borderRadius: '10px',
+          textAlign: 'center', fontFamily: 'monospace', fontSize: '14px', wordBreak: 'break-all'
+        }}>
+          <strong>Error:</strong> {errorMsg}
         </div>
       )}
     </div>
