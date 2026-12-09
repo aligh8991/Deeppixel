@@ -1,109 +1,26 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-  user-select: none;
-}
-
-body, html, #root {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: #111;
-  font-family: 'Courier New', Courier, monospace;
-}
-
-.app-container {
-  width: 100%;
-  height: 100%;
-  position: relative;
-}
-
-.ui-overlay {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  color: white;
-  z-index: 10;
-}
-
-button {
-  cursor: pointer;
-  background: #333;
-  color: white;
-  border: 1px solid #555;
-  border-radius: 5px;
-  font-family: inherit;
-}
-
-button:active {
-  background: #555;
-}
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+body, html, #root { width: 100%; height: 100%; overflow: hidden; background-color: #111; font-family: 'Courier New', Courier, monospace; }
+.app-container { width: 100%; height: 100%; position: relative; }
+.ui-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: white; z-index: 10; }
+button { cursor: pointer; background: #333; color: white; border: 1px solid #555; border-radius: 5px; font-family: inherit; }
+button:active { background: #555; }
 
 /* Top Bar */
-.top-bar {
-  position: absolute;
-  top: 15px;
-  right: 15px;
-  display: flex;
-  gap: 10px;
-  z-index: 5;
-}
+.top-bar { position: absolute; top: 15px; right: 15px; display: flex; gap: 10px; z-index: 5; }
+.icon-btn { width: 45px; height: 45px; font-size: 18px; display: flex; align-items: center; justify-content: center; background: rgba(20, 20, 20, 0.8); }
 
-.icon-btn {
-  width: 45px;
-  height: 45px;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(20, 20, 20, 0.8);
-}
+/* Stats HUD */
+.stats-hud { position: absolute; top: 15px; left: 15px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.stat-pill { background: rgba(20, 20, 20, 0.9); padding: 8px 12px; border-radius: 8px; border: 1px solid #444; font-weight: bold; font-size: 14px; display: flex; align-items: center; gap: 8px; }
 
-/* Kingdom Stats HUD */
-.stats-hud {
-  position: absolute;
-  top: 15px;
-  left: 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 5;
+/* God Toolbar */
+.god-toolbar {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 10px; background: rgba(20, 20, 20, 0.9);
+  padding: 10px; border-radius: 10px; border: 1px solid #444; z-index: 5;
 }
-
-.stat-pill {
-  background: rgba(20, 20, 20, 0.9);
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #444;
-  font-weight: bold;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Bottom Bar */
-.bottom-bar {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 10px;
-  background: rgba(20, 20, 20, 0.9);
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid #444;
-  z-index: 5;
-}
-
 .action-btn {
-  padding: 10px 20px;
-  font-size: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  padding: 10px 15px; font-size: 14px; display: flex; align-items: center; gap: 5px;
+  background: #222; border: 1px solid #444;
 }
+.action-btn.active { background: #4CAF50; border-color: #4CAF50; color: white; }
