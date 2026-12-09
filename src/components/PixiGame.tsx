@@ -23,10 +23,11 @@ const PixiGame = ({ worker }: PixiGameProps) => {
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [debugMsg, setDebugMsg] = useState("Initializing Pixi...");
   
   // Texture Refs
   const texturesRef = useRef<Record<string, PIXI.Texture>>({});
-  const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); // Cache the tree image
+  const treeCanvasRef = useRef<HTMLCanvasElement | null>(null); 
   
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapTextureRef = useRef<PIXI.Texture | null>(null);
@@ -49,8 +50,12 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       appRef.current = app;
 
       try {
-        const sheetMain = await PIXI.Assets.load('./assets/spritesheet_main.png');
+        setDebugMsg("Loading spritesheet...");
+        // Using import.meta.env.BASE_URL ensures it works on GitHub Pages
+        const basePath = import.meta.env.BASE_URL; 
+        const sheetMain = await PIXI.Assets.load(`${basePath}assets/spritesheet_main.png`);
         
+        setDebugMsg("Slicing textures...");
         texturesRef.current['TREE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.TREE.x, SPRITES.TREE.y, SPRITES.TREE.w, SPRITES.TREE.h));
         texturesRef.current['HOUSE'] = new PIXI.Texture(sheetMain.baseTexture, new PIXI.Rectangle(SPRITES.HOUSE.x, SPRITES.HOUSE.y, SPRITES.HOUSE.w, SPRITES.HOUSE.h));
         
@@ -61,13 +66,16 @@ const PixiGame = ({ worker }: PixiGameProps) => {
           );
         });
 
-        // FIXED: Extract the tree texture to a canvas once during load
         const tempTreeSprite = new PIXI.Sprite(texturesRef.current['TREE']);
         treeCanvasRef.current = app.renderer.extract.canvas(tempTreeSprite) as HTMLCanvasElement;
-
-        setIsLoading(false);
+        
+        setDebugMsg("Assets loaded successfully.");
       } catch (err) {
-        console.error("Failed to load assets:", err);
+        console.error("Failed to load assets, falling back to solid colors:", err);
+        setDebugMsg("Failed to load spritesheet (404). Using solid colors.");
+      } finally {
+        // CRITICAL FIX: Always stop loading, even if the image fails
+        setIsLoading(false); 
       }
     };
 
@@ -84,7 +92,10 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
     worker.onmessage = (event) => {
       const { type, payload } = event.data;
-      if (type === 'WORLD_GENERATED') renderMap(payload.size, payload.mapData);
+      if (type === 'WORLD_GENERATED') {
+        setDebugMsg("World generated. Rendering map...");
+        renderMap(payload.size, payload.mapData);
+      }
       if (type === 'STATE_UPDATE') updateEntities(payload.units, payload.kingdoms);
       if (type === 'TILE_UPDATED') updateMapTile(payload.x, payload.y, payload.terrain);
     };
@@ -119,9 +130,14 @@ const PixiGame = ({ worker }: PixiGameProps) => {
         ctx.fillStyle = colors[terrain as keyof typeof colors] || '#000';
         ctx.fillRect(x, y, 1, 1);
         
-        // Draw tree over grass if it's a forest
-        if (terrain === 4 && treeCanvasRef.current) {
-          ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
+        if (terrain === 4) {
+          if (treeCanvasRef.current) {
+            ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5); 
+          } else {
+            // Fallback tree if asset failed to load
+            ctx.fillStyle = '#2a5c2a';
+            ctx.fillRect(x, y, 1, 1);
+          }
         }
       }
     }
@@ -141,6 +157,7 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     worldContainer.y = window.innerHeight / 2 - (size * 4) / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
+    setDebugMsg(""); // Clear debug message once map is up
   };
 
   const updateMapTile = (x: number, y: number, terrain: number) => {
@@ -152,8 +169,13 @@ const PixiGame = ({ worker }: PixiGameProps) => {
     ctx.fillStyle = colors[3]; 
     ctx.fillRect(x, y, 1, 1);
     
-    if (terrain === 4 && treeCanvasRef.current) {
-      ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5);
+    if (terrain === 4) {
+      if (treeCanvasRef.current) {
+        ctx.drawImage(treeCanvasRef.current, x - 0.5, y - 0.5, 1.5, 1.5);
+      } else {
+        ctx.fillStyle = '#2a5c2a';
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
     
     if (mapTextureRef.current) mapTextureRef.current.update();
@@ -173,12 +195,19 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
     for (let k of kingdoms) {
       if (!buildingGraphics.current.has(k.id)) {
-        const houseSprite = new PIXI.Sprite(texturesRef.current['HOUSE']);
-        houseSprite.scale.set(0.25 * 4); 
+        const houseSprite = new PIXI.Sprite(texturesRef.current['HOUSE'] || PIXI.Texture.WHITE);
+        
+        if (!texturesRef.current['HOUSE']) {
+            houseSprite.width = 16; houseSprite.height = 16; // Fallback size
+            houseSprite.tint = k.color;
+        } else {
+            houseSprite.scale.set(0.25 * 4); 
+            houseSprite.tint = k.color; 
+        }
+        
         houseSprite.anchor.set(0.5, 0.8);
         houseSprite.x = (k.baseX + 0.5) * 4;
         houseSprite.y = (k.baseY + 0.5) * 4;
-        houseSprite.tint = k.color; 
         
         entityLayer.addChild(houseSprite);
         buildingGraphics.current.set(k.id, houseSprite);
@@ -189,7 +218,14 @@ const PixiGame = ({ worker }: PixiGameProps) => {
       if (!unitGraphics.current.has(u.id)) {
         const tex = getUnitTexture(u.color);
         const unitSprite = new PIXI.Sprite(tex || PIXI.Texture.WHITE);
-        unitSprite.scale.set(0.35 * 4); 
+        
+        if (tex) {
+            unitSprite.scale.set(0.35 * 4); 
+        } else {
+            unitSprite.width = 8; unitSprite.height = 8;
+            unitSprite.tint = u.color;
+        }
+        
         unitSprite.anchor.set(0.5, 0.8); 
         
         entityLayer.addChild(unitSprite);
@@ -250,9 +286,13 @@ const PixiGame = ({ worker }: PixiGameProps) => {
 
   return (
     <div ref={containerRef} style={{ width: '100%', height: '100%', touchAction: 'none' }}>
-      {isLoading && (
-        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white', zIndex: 100 }}>
-          Loading Assets...
+      {(isLoading || debugMsg) && (
+        <div style={{ 
+          position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', 
+          color: 'white', zIndex: 100, background: 'rgba(0,0,0,0.8)', padding: '20px', borderRadius: '10px',
+          textAlign: 'center', fontFamily: 'monospace'
+        }}>
+          {debugMsg || "Loading..."}
         </div>
       )}
     </div>
