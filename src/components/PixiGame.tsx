@@ -8,14 +8,14 @@ interface PixiGameProps {
   activeTool: string;
 }
 
-const TILE_SIZE = 16; 
+// REDUCED TO 8 TO PREVENT 4096x4096 CANVAS CRASH ON MOBILE
+const TILE_SIZE = 8; 
 
 const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldContainerRef = useRef<PIXI.Container | null>(null);
   
-  // Store the active tool in a ref so the canvas click event always sees the latest value
   const activeToolRef = useRef(activeTool);
   useEffect(() => { activeToolRef.current = activeTool; }, [activeTool]);
 
@@ -28,7 +28,7 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
   const buildingGraphics = useRef<Map<string, PIXI.Graphics>>(new Map());
 
   useEffect(() => {
-    if (!containerRef.current || !worker) return;
+    if (!containerRef.current) return;
 
     const init = async () => {
       try {
@@ -45,22 +45,6 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
         }
         appRef.current = app;
 
-        worker.onmessage = (event) => {
-          const { type, payload } = event.data;
-          if (type === 'WORLD_GENERATED') {
-            setDebugMsg("");
-            renderMap(payload.size, payload.mapData);
-          }
-          if (type === 'STATE_UPDATE') {
-            updateEntities(payload.units, payload.kingdoms);
-          }
-          if (type === 'TILE_UPDATED') {
-            updateMapTile(payload.x, payload.y, payload.terrain);
-          }
-        };
-
-        worker.postMessage({ type: 'INIT_WORLD' });
-
       } catch (err: any) {
         console.error(err);
         setDebugMsg("Error initializing PixiJS");
@@ -72,7 +56,28 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     return () => {
       appRef.current?.destroy(true, { children: true });
     };
-  }, [worker]); 
+  }, []); 
+
+  // Separate useEffect for the worker so it waits for Pixi to be ready
+  useEffect(() => {
+    if (!worker || !appRef.current) return;
+
+    worker.onmessage = (event) => {
+      const { type, payload } = event.data;
+      if (type === 'WORLD_GENERATED') {
+        setDebugMsg("");
+        renderMap(payload.size, payload.mapData);
+      }
+      if (type === 'STATE_UPDATE') {
+        updateEntities(payload.units, payload.kingdoms);
+      }
+      if (type === 'TILE_UPDATED') {
+        updateMapTile(payload.x, payload.y, payload.terrain);
+      }
+    };
+
+    worker.postMessage({ type: 'INIT_WORLD' });
+  }, [worker]);
 
   const renderMap = (size: number, mapData: Uint8Array) => {
     const app = appRef.current;
@@ -87,6 +92,7 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     app.stage.addChild(worldContainer);
     worldContainerRef.current = worldContainer;
 
+    // 256 * 8 = 2048 (Safe size for mobile GPUs)
     const canvas = document.createElement('canvas');
     canvas.width = size * TILE_SIZE;
     canvas.height = size * TILE_SIZE;
@@ -107,16 +113,16 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
         if (terrain === 4) {
           ctx.fillStyle = '#1b421b'; 
           ctx.beginPath();
-          ctx.arc(x * TILE_SIZE + 8, y * TILE_SIZE + 8, 6, 0, Math.PI * 2);
+          ctx.arc(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE + (TILE_SIZE/2), TILE_SIZE/2, 0, Math.PI * 2);
           ctx.fill();
         }
         // Draw Mountain
         else if (terrain === 5) {
           ctx.fillStyle = '#4a4a4a'; 
           ctx.beginPath();
-          ctx.moveTo(x * TILE_SIZE, y * TILE_SIZE + 16);
-          ctx.lineTo(x * TILE_SIZE + 8, y * TILE_SIZE);
-          ctx.lineTo(x * TILE_SIZE + 16, y * TILE_SIZE + 16);
+          ctx.moveTo(x * TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
+          ctx.lineTo(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE);
+          ctx.lineTo(x * TILE_SIZE + TILE_SIZE, y * TILE_SIZE + TILE_SIZE);
           ctx.fill();
         }
       }
@@ -127,15 +133,19 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     mapTextureRef.current = texture;
     
     const mapSprite = new PIXI.Sprite(texture);
-    mapSprite.scale.set(1);
+    // Scale it up visually by 2 so it fits the screen nicely
+    mapSprite.scale.set(2);
     worldContainer.addChild(mapSprite);
 
     const entityLayer = new PIXI.Container();
     entityLayer.name = 'entityLayer';
     worldContainer.addChild(entityLayer);
 
-    worldContainer.x = window.innerWidth / 2 - (size * TILE_SIZE) / 2;
-    worldContainer.y = window.innerHeight / 2 - (size * TILE_SIZE) / 2;
+    // Center Camera
+    const worldPixelWidth = size * TILE_SIZE * 2; 
+    const worldPixelHeight = size * TILE_SIZE * 2;
+    worldContainer.x = window.innerWidth / 2 - worldPixelWidth / 2;
+    worldContainer.y = window.innerHeight / 2 - worldPixelHeight / 2;
 
     setupCameraControls(app.view as HTMLCanvasElement, worldContainer);
   };
@@ -152,7 +162,7 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     if (terrain === 4) {
       ctx.fillStyle = '#1b421b'; 
       ctx.beginPath();
-      ctx.arc(x * TILE_SIZE + 8, y * TILE_SIZE + 8, 6, 0, Math.PI * 2);
+      ctx.arc(x * TILE_SIZE + (TILE_SIZE/2), y * TILE_SIZE + (TILE_SIZE/2), TILE_SIZE/2, 0, Math.PI * 2);
       ctx.fill();
     }
     
@@ -173,25 +183,26 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
             
             if (b.type === 'towncenter') {
                 bGraphic.beginFill(0x8b5a2b); // Wood base
-                bGraphic.drawRect(-12, -12, 24, 24);
+                bGraphic.drawRect(-8, -8, 16, 16);
                 bGraphic.beginFill(k.color as any); // Roof
-                bGraphic.drawPolygon([-16, -12, 0, -24, 16, -12]);
+                bGraphic.drawPolygon([-10, -8, 0, -16, 10, -8]);
                 bGraphic.endFill();
             } else if (b.type === 'house') {
                 bGraphic.beginFill(0x6b4423); 
-                bGraphic.drawRect(-8, -8, 16, 16);
+                bGraphic.drawRect(-6, -6, 12, 12);
                 bGraphic.beginFill(k.color as any); 
-                bGraphic.drawPolygon([-10, -8, 0, -16, 10, -8]);
+                bGraphic.drawPolygon([-8, -6, 0, -12, 8, -6]);
                 bGraphic.endFill();
             } else if (b.type === 'farm') {
                 bGraphic.beginFill(0x5c4033); // Dirt
-                bGraphic.drawRect(-12, -12, 24, 24);
+                bGraphic.drawRect(-8, -8, 16, 16);
                 bGraphic.lineStyle(2, 0xa4c639); // Crops
-                for(let i=-8; i<=8; i+=8) bGraphic.moveTo(i, -10).lineTo(i, 10);
+                for(let i=-6; i<=6; i+=6) bGraphic.moveTo(i, -8).lineTo(i, 8);
             }
             
-            bGraphic.x = (b.x + 0.5) * TILE_SIZE;
-            bGraphic.y = (b.y + 0.5) * TILE_SIZE;
+            // Multiply by 2 because we scaled the mapSprite by 2
+            bGraphic.x = (b.x + 0.5) * TILE_SIZE * 2;
+            bGraphic.y = (b.y + 0.5) * TILE_SIZE * 2;
             entityLayer.addChild(bGraphic);
             buildingGraphics.current.set(bId, bGraphic);
           }
@@ -203,51 +214,40 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     for (let u of units) {
       if (!unitGraphics.current.has(u.id)) {
         const uGraphic = new PIXI.Graphics();
-        
-        // Body
-        uGraphic.beginFill(u.color as any);
-        if (u.species === 'orc') {
-            uGraphic.drawRect(-6, -6, 12, 12); // Orcs are blocky
-        } else {
-            uGraphic.drawCircle(0, 0, 6); // Humans are round
-        }
-        uGraphic.endFill();
-
-        // Head
-        uGraphic.beginFill(0xffccbc);
-        uGraphic.drawCircle(0, -6, 4);
-        uGraphic.endFill();
-
-        // Health Bar BG
-        uGraphic.beginFill(0xff0000);
-        uGraphic.drawRect(-8, -16, 16, 3);
-        uGraphic.endFill();
-        
         entityLayer.addChild(uGraphic);
         unitGraphics.current.set(u.id, uGraphic);
       }
 
       const graphic = unitGraphics.current.get(u.id)!;
-      graphic.x = (u.x + 0.5) * TILE_SIZE; 
-      graphic.y = (u.y + 0.5) * TILE_SIZE;
       
-      // Update health bar fill
+      // Multiply by 2 to match the map scale
+      graphic.x = (u.x + 0.5) * TILE_SIZE * 2; 
+      graphic.y = (u.y + 0.5) * TILE_SIZE * 2;
+
+      // Redraw graphics (for health bar updates)
+      graphic.clear();
+      
+      // Body
+      graphic.beginFill(u.color as any);
+      if (u.species === 'orc') {
+          graphic.drawRect(-4, -4, 8, 8); // Orcs are blocky
+      } else {
+          graphic.drawCircle(0, 0, 4); // Humans are round
+      }
+      graphic.endFill();
+
+      // Head
+      graphic.beginFill(0xffccbc);
+      graphic.drawCircle(0, -4, 3);
+      graphic.endFill();
+
+      // Health Bar
       if (u.health < 100) {
-          graphic.removeChildren();
-          graphic.beginFill(u.color as any);
-          if (u.species === 'orc') graphic.drawRect(-6, -6, 12, 12);
-          else graphic.drawCircle(0, 0, 6);
-          graphic.endFill();
-          
-          graphic.beginFill(0xffccbc);
-          graphic.drawCircle(0, -6, 4);
-          graphic.endFill();
-          
-          graphic.beginFill(0xff0000);
-          graphic.drawRect(-8, -16, 16, 3);
-          graphic.beginFill(0x00ff00);
-          graphic.drawRect(-8, -16, 16 * (u.health/100), 3);
-          graphic.endFill();
+        graphic.beginFill(0xff0000);
+        graphic.drawRect(-6, -10, 12, 2);
+        graphic.beginFill(0x00ff00);
+        graphic.drawRect(-6, -10, 12 * (u.health/100), 2);
+        graphic.endFill();
       }
     }
   };
@@ -269,16 +269,17 @@ const PixiGame = ({ worker, activeTool }: PixiGameProps) => {
     });
     canvas.addEventListener('pointerup', (e) => {
       isDragging = false;
-      // Handle Click / Tap
+      
+      // Handle Click
       const distMoved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
-      if (distMoved < 5) { // It was a click, not a drag
+      if (distMoved < 5) { 
         const rect = canvas.getBoundingClientRect();
-        const worldX = (e.clientX - rect.left - worldContainer.x) / worldContainer.scale.x;
-        const worldY = (e.clientY - rect.top - worldContainer.y) / worldContainer.scale.y;
+        // Divide by (TILE_SIZE * 2) because we scaled the map
+        const worldX = (e.clientX - rect.left - worldContainer.x) / (worldContainer.scale.x * 2);
+        const worldY = (e.clientY - rect.top - worldContainer.y) / (worldContainer.scale.y * 2);
         const tileX = Math.floor(worldX / TILE_SIZE);
         const tileY = Math.floor(worldY / TILE_SIZE);
         
-        // FIXED: Use activeToolRef.current to get the *current* tool, not the initial one
         const tool = activeToolRef.current;
         if (tool === 'spawn_human') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'human' } });
         if (tool === 'spawn_orc') worker?.postMessage({ type: 'SPAWN_KINGDOM', payload: { species: 'orc' } });
