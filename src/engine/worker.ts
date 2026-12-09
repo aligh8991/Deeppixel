@@ -46,13 +46,11 @@ self.onmessage = (event) => {
 
     self.postMessage({ type: 'WORLD_GENERATED', payload: { size: mapSize, mapData } });
     
-    // Clear existing interval if any, then start the game loop (60 ticks per second)
     if (gameLoopInterval) clearInterval(gameLoopInterval);
     gameLoopInterval = setInterval(gameTick, 1000 / 60);
   }
 
   if (type === 'SPAWN_UNIT') {
-    // Spawn near the center of the map
     units.push({
       id: nextUnitId++,
       x: mapSize / 2 + (Math.random() * 20 - 10),
@@ -72,24 +70,20 @@ function gameTick() {
   if (isPaused) return;
 
   for (let u of units) {
-    // Simple wander AI
     const dx = u.targetX - u.x;
     const dy = u.targetY - u.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
 
     if (dist < 1) {
-      // Reached target, pick a new one nearby
       u.targetX = u.x + (Math.random() * 10 - 5);
       u.targetY = u.y + (Math.random() * 10 - 5);
     } else {
-      // Move towards target
       const speed = 0.1;
       u.x += (dx / dist) * speed;
       u.y += (dy / dist) * speed;
     }
   }
 
-  // Send state to main thread
   if (units.length > 0) {
     self.postMessage({ type: 'STATE_UPDATE', payload: { units } });
   }
