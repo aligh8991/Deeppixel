@@ -21,10 +21,11 @@ class Unit {
     update(dt, manager) {
         if (dt === 0 || this.data.isDead) return;
         
-        this.data.hunger += 0.1 * dt; 
+        this.data.hunger += 0.05 * dt; 
+        this.data.thinkCooldown -= dt;
 
         // --- 1. NEURON SCORER (Utility AI) ---
-        if (this.state === 'IDLE' || this.state === 'EVALUATE') {
+        if (this.state === 'IDLE' && this.data.thinkCooldown <= 0) {
             this.decideAction(manager);
         }
 
@@ -52,6 +53,7 @@ class Unit {
                         this.path = Pathfinder.findPath(Math.floor(this.data.x), Math.floor(this.data.y), this.targetNode.x, this.targetNode.y) || [];
                     } else {
                         this.state = 'IDLE'; 
+                        this.data.thinkCooldown = 60; // Wait 1 second before trying to find another tree
                         break;
                     }
                 }
