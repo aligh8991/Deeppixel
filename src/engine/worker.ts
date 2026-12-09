@@ -7,9 +7,11 @@ interface Unit {
   y: number;
   kingdomId: number;
   color: string;
-  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE' | 'WANDER';
+  health: number;
+  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE' | 'TO_ENEMY' | 'COMBAT' | 'WANDER';
   path: { x: number, y: number }[];
   targetTree: { x: number, y: number } | null;
+  enemyTargetId: number | null;
   chopTimer: number;
 }
 
@@ -88,7 +90,7 @@ self.onmessage = (event) => {
       color, 
       baseX: x, 
       baseY: y,
-      buildings: [{ x, y }], // Start with a Town Center
+      buildings: [{ x, y }],
       maxPopulation: 5
     };
     kingdoms.push(kingdom);
@@ -96,7 +98,7 @@ self.onmessage = (event) => {
     for (let i = 0; i < 5; i++) {
       units.push({
         id: nextUnitId++, x: x, y: y, kingdomId: kingdom.id, color: color,
-        state: 'IDLE', path: [], targetTree: null, chopTimer: 0
+        health: 100, state: 'IDLE', path: [], targetTree: null, enemyTargetId: null, chopTimer: 0
       });
     }
     
@@ -122,42 +124,61 @@ function gameTick() {
     }
   }
 
-  // 2. Kingdom Logic (Building & Population)
+  // 2. Kingdom Logic
   for (let k of kingdoms) {
-    const currentPopulation = units.filter(u => u.kingdomId === k.id).length;
+    const currentPopulation = units.filter(u => u.kingdomId === k.id && u.health > 0).length;
 
-    // Build a new house if they have enough wood and space
     if (k.wood >= 50 && k.maxPopulation < 30) {
       k.wood -= 50;
       k.maxPopulation += 5;
-      
-      // Place house near the base
       let buildX = k.baseX + Math.floor(Math.random() * 10) - 5;
       let buildY = k.baseY + Math.floor(Math.random() * 10) - 5;
-      
-      // Ensure valid terrain
       if (buildX >= 0 && buildX < mapSize && buildY >= 0 && buildY < mapSize) {
           k.buildings.push({ x: buildX, y: buildY });
       }
     }
 
-    // Spawn new units if below max population
     if (currentPopulation < k.maxPopulation) {
-      // Spawn at a random building
       const spawnBuilding = k.buildings[Math.floor(Math.random() * k.buildings.length)];
       units.push({
-        id: nextUnitId++, 
-        x: spawnBuilding.x, 
-        y: spawnBuilding.y, 
-        kingdomId: k.id, 
-        color: k.color,
-        state: 'IDLE', path: [], targetTree: null, chopTimer: 0
+        id: nextUnitId++, x: spawnBuilding.x, y: spawnBuilding.y, kingdomId: k.id, color: k.color,
+        health: 100, state: 'IDLE', path: [], targetTree: null, enemyTargetId: null, chopTimer: 0
       });
     }
   }
 
   // 3. Unit Logic
   for (let u of units) {
+    if (u.health <= 0) continue; // Dead units don't act
+
+    // Find nearby enemies (Combat)
+    let nearestEnemy: Unit | null = null;
+    let nearestEnemyDist = 9999;
+    
+    for (let other of units) {
+      if (other.kingdomId !== u.kingdomId && other.health > 0) {
+        const dist = Math.hypot(other.x - u.x, other.y - u.y);
+        if (dist < 8 && dist < nearestEnemyDist) { // Aggro range of 8 tiles
+          nearestEnemyDist = dist;
+          nearestEnemy = other;
+        }
+      }
+    }
+
+    if (nearestEnemy) {
+      u.enemyTargetId = nearestEnemy.id;
+      if (nearestEnemyDist < 1.5) {
+        u.state = 'COMBAT';
+      } else if (u.state !== 'COMBAT') {
+        u.state = 'TO_ENEMY';
+        u.path = [{ x: nearestEnemy.x, y: nearestEnemy.y }]; // Direct path for simplicity in combat
+      }
+    } else if (u.state === 'TO_ENEMY' || u.state === 'COMBAT') {
+      u.state = 'IDLE';
+      u.enemyTargetId = null;
+    }
+
+    // Execute State
     if (u.state === 'IDLE') {
       const kingdom = kingdoms.find(k => k.id === u.kingdomId);
       if (!kingdom) continue;
@@ -196,6 +217,19 @@ function gameTick() {
          u.path = [{ x: u.x + (Math.random() * 5 - 2.5), y: u.y + (Math.random() * 5 - 2.5) }];
       }
     } 
+    else if (u.state === 'TO_ENEMY') {
+      if (moveAlongPath(u)) u.state = 'IDLE';
+    }
+    else if (u.state === 'COMBAT') {
+      const target = units.find(t => t.id === u.enemyTargetId);
+      if (target && target.health > 0) {
+        // Deal damage every tick
+        target.health -= 0.5; 
+      } else {
+        u.state = 'IDLE';
+        u.enemyTargetId = null;
+      }
+    }
     else if (u.state === 'WANDER') {
       if (moveAlongPath(u)) u.state = 'IDLE';
     }
@@ -233,26 +267,26 @@ function gameTick() {
     }
   }
 
+  // 4. Cleanup dead units
+  units = units.filter(u => u.health > 0);
+
   self.postMessage({ type: 'STATE_UPDATE', payload: { units, kingdoms } });
 }
 
 function moveAlongPath(u: Unit): boolean {
   if (u.path.length === 0) return true;
-  
   const target = u.path[0];
   const dx = target.x - u.x;
   const dy = target.y - u.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
 
   if (dist < 0.1) {
-    u.x = target.x;
-    u.y = target.y;
+    u.x = target.x; u.y = target.y;
     u.path.shift();
   } else {
     const speed = 0.15;
     u.x += (dx / dist) * speed;
     u.y += (dy / dist) * speed;
   }
-  
   return u.path.length === 0;
 }
