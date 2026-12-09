@@ -1,31 +1,34 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import PixiGame from './components/PixiGame'
 
 function App() {
   const [gameStarted, setGameStarted] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
-  const workerRef = useRef<Worker | null>(null)
+  // Changed from useRef to useState so PixiGame knows when the worker is ready
+  const [worker, setWorker] = useState<Worker | null>(null) 
 
-  // Initialize Worker
   useEffect(() => {
     if (!gameStarted) return;
 
-    workerRef.current = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
-    workerRef.current.postMessage({ type: 'INIT_WORLD' });
+    const w = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
+    setWorker(w);
+    
+    // Tell worker to start generating
+    w.postMessage({ type: 'INIT_WORLD' });
 
     return () => {
-      workerRef.current?.terminate();
+      w.terminate();
     };
   }, [gameStarted]);
 
   const togglePause = () => {
     const newPausedState = !isPaused;
     setIsPaused(newPausedState);
-    workerRef.current?.postMessage({ type: 'TOGGLE_PAUSE', payload: { isPaused: newPausedState } });
+    worker?.postMessage({ type: 'TOGGLE_PAUSE', payload: { isPaused: newPausedState } });
   };
 
   const spawnUnit = () => {
-    workerRef.current?.postMessage({ type: 'SPAWN_UNIT' });
+    worker?.postMessage({ type: 'SPAWN_UNIT' });
   };
 
   return (
@@ -39,7 +42,7 @@ function App() {
       
       {gameStarted && (
         <>
-          <PixiGame worker={workerRef.current} />
+          <PixiGame worker={worker} />
           
           {/* Top Bar UI */}
           <div className="top-bar">
