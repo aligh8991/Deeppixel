@@ -12,8 +12,6 @@ function App() {
 
     const w = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' });
     setWorker(w);
-    
-    w.postMessage({ type: 'INIT_WORLD' });
 
     w.onmessage = (event) => {
       if (event.data.type === 'STATE_UPDATE') {
@@ -46,6 +44,7 @@ function App() {
       
       {gameStarted && (
         <>
+          {/* Pass the worker to PixiGame. PixiGame will tell it to start */}
           <PixiGame worker={worker} />
           
           <div className="top-bar">
@@ -54,7 +53,6 @@ function App() {
             </button>
           </div>
 
-          {/* Kingdom Stats HUD */}
           <div className="stats-hud">
             {kingdomStats.map((k, i) => (
               <div key={i} className="stat-pill" style={{ borderColor: k.color }}>
