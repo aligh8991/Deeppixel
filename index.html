@@ -8,14 +8,12 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>God Sim RTS</title>
     
-    <!-- FontAwesome for professional icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <canvas id="gameCanvas"></canvas>
 
-    <!-- Start Screen -->
     <div id="ui-overlay">
         <h1>God Sim RTS</h1>
         <p>Phase 3: Stronghold & Combat</p>
@@ -24,30 +22,23 @@
         <button onclick="startGame(1024, 'pangaea')">Large (Pangaea)</button>
     </div>
 
-    <!-- Top Right Controls -->
     <div id="top-controls" style="display: none;">
         <button id="toggle-borders" class="icon-btn active" title="Toggle Borders">
             <i class="fa-solid fa-map"></i>
         </button>
-        
         <div id="time-controls">
-            <button class="time-btn" data-speed="0" title="Pause"><i class="fa-solid fa-pause"></i></button>
-            <button class="time-btn active" data-speed="1" title="Normal"><i class="fa-solid fa-play"></i></button>
-            <button class="time-btn" data-speed="3" title="Fast"><i class="fa-solid fa-forward"></i></button>
-            <button class="time-btn" data-speed="10" title="Ultra"><i class="fa-solid fa-forward-fast"></i></button>
+            <button class="time-btn" data-speed="0"><i class="fa-solid fa-pause"></i></button>
+            <button class="time-btn active" data-speed="1"><i class="fa-solid fa-play"></i></button>
+            <button class="time-btn" data-speed="3"><i class="fa-solid fa-forward"></i></button>
+            <button class="time-btn" data-speed="10"><i class="fa-solid fa-forward-fast"></i></button>
         </div>
-
-        <button id="menu-btn" class="icon-btn" onclick="location.reload()" title="Menu">
+        <button id="menu-btn" class="icon-btn" onclick="location.reload()">
             <i class="fa-solid fa-bars"></i>
         </button>
     </div>
 
-    <!-- Kingdom Info Panel -->
     <div id="kingdom-panel" style="display: none;">
-        <div class="kp-header">
-            <span id="kp-name">Kingdom</span>
-            <button id="kp-close">&times;</button>
-        </div>
+        <div class="kp-header"><span id="kp-name">Kingdom</span><button id="kp-close">&times;</button></div>
         <div class="kp-stats">
             <div id="kp-pop">Population: 0/0</div>
             <div id="kp-res">🪵 Wood: 0 | 🪨 Stone: 0</div>
@@ -55,33 +46,24 @@
         </div>
     </div>
 
-    <!-- Bottom Toolbar -->
     <div id="bottom-ui" style="display: none;">
         <div id="sub-menu" class="sub-menu"></div>
         <div id="main-toolbar">
-            <button class="tool-btn active" data-category="pan" title="Pan & Inspect">
-                <i class="fa-solid fa-hand-pointer"></i>
-            </button>
-            <button class="tool-btn" data-category="terrain" title="Terrain">
-                <i class="fa-solid fa-mountain"></i>
-            </button>
-            <button class="tool-btn" data-category="nature" title="Nature">
-                <i class="fa-solid fa-tree"></i>
-            </button>
-            <button class="tool-btn" data-category="factions" title="Factions">
-                <i class="fa-solid fa-chess-rook"></i>
-            </button>
-            <button class="tool-btn" data-category="disasters" title="Disasters">
-                <i class="fa-solid fa-meteor"></i>
-            </button>
+            <button class="tool-btn active" data-category="pan"><i class="fa-solid fa-hand-pointer"></i></button>
+            <button class="tool-btn" data-category="terrain"><i class="fa-solid fa-mountain"></i></button>
+            <button class="tool-btn" data-category="nature"><i class="fa-solid fa-tree"></i></button>
+            <button class="tool-btn" data-category="factions"><i class="fa-solid fa-chess-rook"></i></button>
+            <button class="tool-btn" data-category="disasters"><i class="fa-solid fa-meteor"></i></button>
         </div>
     </div>
 
-    <script src="config.js?v=19"></script>
-    <script src="noise.js?v=19"></script>
-    <script src="pathfinding.js?v=19"></script>
-    <script src="kingdom.js?v=19"></script>
-    <script src="unit.js?v=19"></script>
-    <script src="main.js?v=19"></script>
+    <script src="config.js?v=21"></script>
+    <script src="models.js?v=21"></script>
+    <script src="traits.js?v=21"></script>
+    <script src="managers.js?v=21"></script>
+    <script src="noise.js?v=21"></script>
+    <script src="pathfinding.js?v=21"></script>
+    <script src="unit.js?v=21"></script>
+    <script src="main.js?v=21"></script>
 </body>
 </html>
