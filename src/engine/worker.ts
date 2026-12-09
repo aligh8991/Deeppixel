@@ -1,31 +1,49 @@
 import { PerlinNoise } from './noise';
+import { findPath } from './pathfinding';
 
-// --- TYPES ---
 interface Unit {
   id: number;
   x: number;
   y: number;
-  targetX: number;
-  targetY: number;
+  kingdomId: number;
+  color: string;
+  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE';
+  path: { x: number, y: number }[];
+  targetTree: { x: number, y: number } | null;
+  chopTimer: number;
+}
+
+interface Kingdom {
+  id: number;
+  wood: number;
+  color: string;
+  baseX: number;
+  baseY: number;
 }
 
 // --- STATE ---
 let mapSize = 512;
 let mapData = new Uint8Array(0);
 let units: Unit[] = [];
+let kingdoms: Kingdom[] = [];
 let isPaused = false;
 let nextUnitId = 1;
+let nextKingdomId = 1;
 let gameLoopInterval: any = null;
 
-// --- INITIALIZATION ---
+// Tree regrowth queue
+let regrowQueue: { x: number, y: number, timer: number }[] = [];
+
+const KINGDOM_COLORS = ['#e74c3c', '#3498db', '#9b59b6', '#e67e22', '#f1c40f'];
+
 self.onmessage = (event) => {
   const { type, payload } = event.data; 
 
   if (type === 'INIT_WORLD') {
-    mapSize = 512;
+    mapSize = 256; // Reduced for better mobile performance with pathfinding
     mapData = new Uint8Array(mapSize * mapSize);
     const perlin = new PerlinNoise();
-    const noiseScale = 0.015; 
+    const noiseScale = 0.03; 
 
     for (let y = 0; y < mapSize; y++) {
       for (let x = 0; x < mapSize; x++) {
@@ -47,17 +65,26 @@ self.onmessage = (event) => {
     self.postMessage({ type: 'WORLD_GENERATED', payload: { size: mapSize, mapData } });
     
     if (gameLoopInterval) clearInterval(gameLoopInterval);
-    gameLoopInterval = setInterval(gameTick, 1000 / 60);
+    gameLoopInterval = setInterval(gameTick, 1000 / 20); // 20 ticks per second for AI
   }
 
-  if (type === 'SPAWN_UNIT') {
-    units.push({
-      id: nextUnitId++,
-      x: mapSize / 2 + (Math.random() * 20 - 10),
-      y: mapSize / 2 + (Math.random() * 20 - 10),
-      targetX: mapSize / 2,
-      targetY: mapSize / 2
-    });
+  if (type === 'SPAWN_KINGDOM') {
+    const x = Math.floor(mapSize / 2) + Math.floor(Math.random() * 20 - 10);
+    const y = Math.floor(mapSize / 2) + Math.floor(Math.random() * 20 - 10);
+    const color = KINGDOM_COLORS[kingdoms.length % KINGDOM_COLORS.length];
+    
+    const kingdom: Kingdom = { id: nextKingdomId++, wood: 0, color, baseX: x, baseY: y };
+    kingdoms.push(kingdom);
+
+    // Spawn 5 initial units
+    for (let i = 0; i < 5; i++) {
+      units.push({
+        id: nextUnitId++, x: x, y: y, kingdomId: kingdom.id, color: color,
+        state: 'IDLE', path: [], targetTree: null, chopTimer: 0
+      });
+    }
+    
+    self.postMessage({ type: 'STATE_UPDATE', payload: { units, kingdoms } });
   }
 
   if (type === 'TOGGLE_PAUSE') {
@@ -65,26 +92,110 @@ self.onmessage = (event) => {
   }
 };
 
-// --- GAME LOOP ---
 function gameTick() {
   if (isPaused) return;
 
-  for (let u of units) {
-    const dx = u.targetX - u.x;
-    const dy = u.targetY - u.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-
-    if (dist < 1) {
-      u.targetX = u.x + (Math.random() * 10 - 5);
-      u.targetY = u.y + (Math.random() * 10 - 5);
-    } else {
-      const speed = 0.1;
-      u.x += (dx / dist) * speed;
-      u.y += (dy / dist) * speed;
+  // 1. Process Tree Regrowth
+  for (let i = regrowQueue.length - 1; i >= 0; i--) {
+    regrowQueue[i].timer -= 1;
+    if (regrowQueue[i].timer <= 0) {
+      const { x, y } = regrowQueue[i];
+      mapData[y * mapSize + x] = 4; // Back to Forest
+      self.postMessage({ type: 'TILE_UPDATED', payload: { x, y, terrain: 4 } });
+      regrowQueue.splice(i, 1);
     }
   }
 
-  if (units.length > 0) {
-    self.postMessage({ type: 'STATE_UPDATE', payload: { units } });
+  // 2. Process Units
+  for (let u of units) {
+    // --- STATE MACHINE ---
+    if (u.state === 'IDLE') {
+      const kingdom = kingdoms.find(k => k.id === u.kingdomId);
+      if (!kingdom) continue;
+
+      // Look for forest nearby
+      let bestTree = null;
+      let bestDist = 9999;
+      const r = 20;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const nx = Math.floor(u.x) + dx;
+          const ny = Math.floor(u.y) + dy;
+          if (nx >= 0 && nx < mapSize && ny >= 0 && ny < mapSize) {
+            if (mapData[ny * mapSize + nx] === 4) {
+              const dist = Math.hypot(dx, dy);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestTree = { x: nx, y: ny };
+              }
+            }
+          }
+        }
+      }
+
+      if (bestTree) {
+        const path = findPath(u.x, u.y, bestTree.x, bestTree.y, mapData, mapSize);
+        if (path) {
+          u.path = path;
+          u.targetTree = bestTree;
+          u.state = 'TO_TREE';
+        }
+      }
+    } 
+    else if (u.state === 'TO_TREE') {
+      if (moveAlongPath(u)) {
+        u.state = 'CHOPPING';
+        u.chopTimer = 40; // 2 seconds at 20 tps
+      }
+    } 
+    else if (u.state === 'CHOPPING') {
+      u.chopTimer--;
+      if (u.chopTimer <= 0) {
+        if (u.targetTree) {
+          const idx = u.targetTree.y * mapSize + u.targetTree.x;
+          mapData[idx] = 3; // Turn tree to grass
+          regrowQueue.push({ x: u.targetTree.x, y: u.targetTree.y, timer: 600 }); // Regrow in 30s
+          self.postMessage({ type: 'TILE_UPDATED', payload: { x: u.targetTree.x, y: u.targetTree.y, terrain: 3 } });
+          
+          u.targetTree = null;
+          const k = kingdoms.find(k => k.id === u.kingdomId);
+          if (k) {
+            const path = findPath(u.x, u.y, k.baseX, k.baseY, mapData, mapSize);
+            u.path = path || [];
+            u.state = 'TO_BASE';
+          }
+        }
+      }
+    } 
+    else if (u.state === 'TO_BASE') {
+      if (moveAlongPath(u)) {
+        const k = kingdoms.find(k => k.id === u.kingdomId);
+        if (k) k.wood += 10;
+        u.state = 'IDLE';
+      }
+    }
   }
+
+  self.postMessage({ type: 'STATE_UPDATE', payload: { units, kingdoms } });
+}
+
+function moveAlongPath(u: Unit): boolean {
+  if (u.path.length === 0) return true;
+  
+  const target = u.path[0];
+  const dx = target.x - u.x;
+  const dy = target.y - u.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist < 0.1) {
+    u.x = target.x;
+    u.y = target.y;
+    u.path.shift();
+  } else {
+    const speed = 0.15;
+    u.x += (dx / dist) * speed;
+    u.y += (dy / dist) * speed;
+  }
+  
+  return u.path.length === 0;
 }
