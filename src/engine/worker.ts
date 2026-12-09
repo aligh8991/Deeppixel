@@ -7,21 +7,32 @@ interface Unit {
   y: number;
   kingdomId: number;
   color: string;
+  species: 'human' | 'orc';
   health: number;
-  state: 'IDLE' | 'TO_TREE' | 'CHOPPING' | 'TO_BASE' | 'TO_ENEMY' | 'COMBAT' | 'WANDER';
+  state: 'IDLE' | 'TO_RESOURCE' | 'GATHERING' | 'TO_BASE' | 'TO_ENEMY' | 'COMBAT' | 'WANDER';
   path: { x: number, y: number }[];
-  targetTree: { x: number, y: number } | null;
+  targetResource: { x: number, y: number, type: 'wood' | 'stone' } | null;
   enemyTargetId: number | null;
-  chopTimer: number;
+  gatherTimer: number;
+}
+
+interface Building {
+  type: 'towncenter' | 'house' | 'farm';
+  x: number;
+  y: number;
+  color: string;
 }
 
 interface Kingdom {
   id: number;
+  species: 'human' | 'orc';
   wood: number;
+  food: number;
+  stone: number;
   color: string;
   baseX: number;
   baseY: number;
-  buildings: { x: number, y: number }[];
+  buildings: Building[];
   maxPopulation: number;
 }
 
@@ -52,12 +63,12 @@ self.onmessage = (event) => {
         let detail = (perlin.noise2D(x * noiseScale * 4, y * noiseScale * 4) + 1) / 2;
         noiseVal = (noiseVal * 0.75) + (detail * 0.25);
 
-        let terrain = 0;
-        if (noiseVal >= 0.85) terrain = 5;
-        else if (noiseVal >= 0.70) terrain = 4;
-        else if (noiseVal >= 0.45) terrain = 3;
-        else if (noiseVal >= 0.40) terrain = 2;
-        else if (noiseVal >= 0.35) terrain = 1;
+        let terrain = 0; // Water
+        if (noiseVal >= 0.85) terrain = 5; // Mountain (Stone)
+        else if (noiseVal >= 0.70) terrain = 4; // Forest (Wood)
+        else if (noiseVal >= 0.45) terrain = 3; // Grass
+        else if (noiseVal >= 0.40) terrain = 2; // Sand
+        else if (noiseVal >= 0.35) terrain = 1; // Shallow Water
         
         mapData[y * mapSize + x] = terrain;
       }
@@ -69,7 +80,9 @@ self.onmessage = (event) => {
     gameLoopInterval = setInterval(gameTick, 1000 / 20); 
   }
 
+  // GOD POWERS
   if (type === 'SPAWN_KINGDOM') {
+    const { species } = payload;
     let x = 0, y = 0, valid = false;
     let attempts = 0;
     
@@ -86,23 +99,42 @@ self.onmessage = (event) => {
     const color = KINGDOM_COLORS[kingdoms.length % KINGDOM_COLORS.length];
     const kingdom: Kingdom = { 
       id: nextKingdomId++, 
-      wood: 0, 
+      species,
+      wood: 100, 
+      food: 100,
+      stone: 0,
       color, 
       baseX: x, 
       baseY: y,
-      buildings: [{ x, y }],
+      buildings: [{ type: 'towncenter', x, y, color }],
       maxPopulation: 5
     };
     kingdoms.push(kingdom);
 
     for (let i = 0; i < 5; i++) {
       units.push({
-        id: nextUnitId++, x: x, y: y, kingdomId: kingdom.id, color: color,
-        health: 100, state: 'IDLE', path: [], targetTree: null, enemyTargetId: null, chopTimer: 0
+        id: nextUnitId++, x: x, y: y, kingdomId: kingdom.id, color: color, species: species,
+        health: 100, state: 'IDLE', path: [], targetResource: null, enemyTargetId: null, gatherTimer: 0
       });
     }
     
     self.postMessage({ type: 'STATE_UPDATE', payload: { units, kingdoms } });
+  }
+
+  if (type === 'SPAWN_TREE') {
+    const { x, y } = payload;
+    const idx = y * mapSize + x;
+    if (mapData[idx] === 3) {
+      mapData[idx] = 4;
+      self.postMessage({ type: 'TILE_UPDATED', payload: { x, y, terrain: 4 } });
+    }
+  }
+
+  if (type === 'TERRAFORM_WATER') {
+    const { x, y } = payload;
+    const idx = y * mapSize + x;
+    mapData[idx] = 1; // Shallow water
+    self.postMessage({ type: 'TILE_UPDATED', payload: { x, y, terrain: 1 } });
   }
 
   if (type === 'TOGGLE_PAUSE') {
@@ -113,7 +145,7 @@ self.onmessage = (event) => {
 function gameTick() {
   if (isPaused) return;
 
-  // 1. Tree Regrowth
+  // 1. Regrowth
   for (let i = regrowQueue.length - 1; i >= 0; i--) {
     regrowQueue[i].timer -= 1;
     if (regrowQueue[i].timer <= 0) {
@@ -124,41 +156,71 @@ function gameTick() {
     }
   }
 
-  // 2. Kingdom Logic
+  // 2. Kingdom Logic (Economy & Building)
   for (let k of kingdoms) {
     const currentPopulation = units.filter(u => u.kingdomId === k.id && u.health > 0).length;
 
+    // Food consumption
+    k.food -= (currentPopulation * 0.05);
+    if (k.food < 0) k.food = 0;
+
+    // Starvation
+    if (k.food === 0) {
+      units.forEach(u => {
+        if (u.kingdomId === k.id) u.health -= 0.1; // Slowly die
+      });
+    }
+
+    // Build House (Increase Pop Cap)
     if (k.wood >= 50 && k.maxPopulation < 30) {
       k.wood -= 50;
       k.maxPopulation += 5;
       let buildX = k.baseX + Math.floor(Math.random() * 10) - 5;
       let buildY = k.baseY + Math.floor(Math.random() * 10) - 5;
       if (buildX >= 0 && buildX < mapSize && buildY >= 0 && buildY < mapSize) {
-          k.buildings.push({ x: buildX, y: buildY });
+          k.buildings.push({ type: 'house', x: buildX, y: buildY, color: k.color });
       }
     }
 
-    if (currentPopulation < k.maxPopulation) {
+    // Build Farm (Food generation)
+    if (k.wood >= 30 && k.food < 50 && k.buildings.filter(b => b.type === 'farm').length < 3) {
+      k.wood -= 30;
+      let buildX = k.baseX + Math.floor(Math.random() * 12) - 6;
+      let buildY = k.baseY + Math.floor(Math.random() * 12) - 6;
+      if (buildX >= 0 && buildX < mapSize && buildY >= 0 && buildY < mapSize) {
+          k.buildings.push({ type: 'farm', x: buildX, y: buildY, color: k.color });
+      }
+    }
+
+    // Passive Food Generation from Farms
+    const farms = k.buildings.filter(b => b.type === 'farm').length;
+    k.food += (farms * 0.2);
+
+    // Spawn Units
+    if (currentPopulation < k.maxPopulation && k.food > 10) {
       const spawnBuilding = k.buildings[Math.floor(Math.random() * k.buildings.length)];
       units.push({
-        id: nextUnitId++, x: spawnBuilding.x, y: spawnBuilding.y, kingdomId: k.id, color: k.color,
-        health: 100, state: 'IDLE', path: [], targetTree: null, enemyTargetId: null, chopTimer: 0
+        id: nextUnitId++, x: spawnBuilding.x, y: spawnBuilding.y, kingdomId: k.id, color: k.color, species: k.species,
+        health: 100, state: 'IDLE', path: [], targetResource: null, enemyTargetId: null, gatherTimer: 0
       });
     }
   }
 
   // 3. Unit Logic
   for (let u of units) {
-    if (u.health <= 0) continue; // Dead units don't act
+    if (u.health <= 0) continue;
 
-    // Find nearby enemies (Combat)
+    // Combat Check
     let nearestEnemy: Unit | null = null;
     let nearestEnemyDist = 9999;
     
+    // Orcs have better aggro range
+    const aggroRange = u.species === 'orc' ? 10 : 8;
+
     for (let other of units) {
       if (other.kingdomId !== u.kingdomId && other.health > 0) {
         const dist = Math.hypot(other.x - u.x, other.y - u.y);
-        if (dist < 8 && dist < nearestEnemyDist) { // Aggro range of 8 tiles
+        if (dist < aggroRange && dist < nearestEnemyDist) {
           nearestEnemyDist = dist;
           nearestEnemy = other;
         }
@@ -171,7 +233,7 @@ function gameTick() {
         u.state = 'COMBAT';
       } else if (u.state !== 'COMBAT') {
         u.state = 'TO_ENEMY';
-        u.path = [{ x: nearestEnemy.x, y: nearestEnemy.y }]; // Direct path for simplicity in combat
+        u.path = [{ x: nearestEnemy.x, y: nearestEnemy.y }]; 
       }
     } else if (u.state === 'TO_ENEMY' || u.state === 'COMBAT') {
       u.state = 'IDLE';
@@ -183,7 +245,8 @@ function gameTick() {
       const kingdom = kingdoms.find(k => k.id === u.kingdomId);
       if (!kingdom) continue;
 
-      let bestTree = null;
+      // Find nearest wood (Forest = 4) or stone (Mountain = 5)
+      let bestTarget = null;
       let bestDist = 9999;
       const r = 25;
       for (let dy = -r; dy <= r; dy++) {
@@ -191,23 +254,24 @@ function gameTick() {
           const nx = Math.floor(u.x) + dx;
           const ny = Math.floor(u.y) + dy;
           if (nx >= 0 && nx < mapSize && ny >= 0 && ny < mapSize) {
-            if (mapData[ny * mapSize + nx] === 4) {
+            const terr = mapData[ny * mapSize + nx];
+            if (terr === 4 || terr === 5) { // Tree or Mountain
               const dist = Math.hypot(dx, dy);
               if (dist < bestDist) {
                 bestDist = dist;
-                bestTree = { x: nx, y: ny };
+                bestTarget = { x: nx, y: ny, type: terr === 4 ? 'wood' : 'stone' };
               }
             }
           }
         }
       }
 
-      if (bestTree) {
-        const path = findPath(u.x, u.y, bestTree.x, bestTree.y, mapData, mapSize);
+      if (bestTarget) {
+        const path = findPath(u.x, u.y, bestTarget.x, bestTarget.y, mapData, mapSize);
         if (path) {
           u.path = path;
-          u.targetTree = bestTree;
-          u.state = 'TO_TREE';
+          u.targetResource = bestTarget as any;
+          u.state = 'TO_RESOURCE';
         } else {
           u.state = 'WANDER';
           u.path = [{ x: u.x + (Math.random() * 5 - 2.5), y: u.y + (Math.random() * 5 - 2.5) }];
@@ -223,8 +287,9 @@ function gameTick() {
     else if (u.state === 'COMBAT') {
       const target = units.find(t => t.id === u.enemyTargetId);
       if (target && target.health > 0) {
-        // Deal damage every tick
-        target.health -= 0.5; 
+        // Orcs deal more damage
+        const damage = u.species === 'orc' ? 1.0 : 0.5;
+        target.health -= damage; 
       } else {
         u.state = 'IDLE';
         u.enemyTargetId = null;
@@ -233,22 +298,27 @@ function gameTick() {
     else if (u.state === 'WANDER') {
       if (moveAlongPath(u)) u.state = 'IDLE';
     }
-    else if (u.state === 'TO_TREE') {
+    else if (u.state === 'TO_RESOURCE') {
       if (moveAlongPath(u)) {
-        u.state = 'CHOPPING';
-        u.chopTimer = 40; 
+        u.state = 'GATHERING';
+        u.gatherTimer = 40; 
       }
     } 
-    else if (u.state === 'CHOPPING') {
-      u.chopTimer--;
-      if (u.chopTimer <= 0) {
-        if (u.targetTree) {
-          const idx = u.targetTree.y * mapSize + u.targetTree.x;
-          mapData[idx] = 3; 
-          regrowQueue.push({ x: u.targetTree.x, y: u.targetTree.y, timer: 600 }); 
-          self.postMessage({ type: 'TILE_UPDATED', payload: { x: u.targetTree.x, y: u.targetTree.y, terrain: 3 } });
+    else if (u.state === 'GATHERING') {
+      u.gatherTimer--;
+      if (u.gatherTimer <= 0) {
+        if (u.targetResource) {
+          const idx = u.targetResource.y * mapSize + u.targetResource.x;
           
-          u.targetTree = null;
+          if (u.targetResource.type === 'wood') {
+            mapData[idx] = 3; // Turn tree to grass
+            regrowQueue.push({ x: u.targetResource.x, y: u.targetResource.y, timer: 600 }); 
+            self.postMessage({ type: 'TILE_UPDATED', payload: { x: u.targetResource.x, y: u.targetResource.y, terrain: 3 } });
+          } else {
+             // Stone doesn't deplete permanently in this version, just gather it
+          }
+          
+          u.targetResource = null;
           const k = kingdoms.find(k => k.id === u.kingdomId);
           if (k) {
             const path = findPath(u.x, u.y, k.baseX, k.baseY, mapData, mapSize);
@@ -261,13 +331,19 @@ function gameTick() {
     else if (u.state === 'TO_BASE') {
       if (moveAlongPath(u)) {
         const k = kingdoms.find(k => k.id === u.kingdomId);
-        if (k) k.wood += 10;
+        if (k) {
+          // Elves gather faster, Dwarves gather stone faster (Species Traits!)
+          if (u.targetResource?.type === 'stone' || mapData[Math.floor(u.y) * mapSize + Math.floor(u.x)] === 5) {
+             k.stone += (u.species === 'orc' ? 5 : 10);
+          } else {
+             k.wood += 10;
+          }
+        }
         u.state = 'IDLE';
       }
     }
   }
 
-  // 4. Cleanup dead units
   units = units.filter(u => u.health > 0);
 
   self.postMessage({ type: 'STATE_UPDATE', payload: { units, kingdoms } });
