@@ -19,6 +19,8 @@ interface Kingdom {
   color: string;
   baseX: number;
   baseY: number;
+  buildings: { x: number, y: number }[];
+  maxPopulation: number;
 }
 
 let mapSize = 256; 
@@ -66,7 +68,6 @@ self.onmessage = (event) => {
   }
 
   if (type === 'SPAWN_KINGDOM') {
-    // FIXED: Find a random, valid land tile anywhere on the map
     let x = 0, y = 0, valid = false;
     let attempts = 0;
     
@@ -74,18 +75,22 @@ self.onmessage = (event) => {
       x = Math.floor(Math.random() * mapSize);
       y = Math.floor(Math.random() * mapSize);
       const terrain = mapData[y * mapSize + x];
-      // Only spawn on Sand(2), Grass(3), or Forest(4)
-      if (terrain === 2 || terrain === 3 || terrain === 4) {
-        valid = true;
-      }
+      if (terrain === 2 || terrain === 3 || terrain === 4) valid = true;
       attempts++;
     }
 
-    // Fallback to center if map is completely full of water
     if (!valid) { x = Math.floor(mapSize/2); y = Math.floor(mapSize/2); }
 
     const color = KINGDOM_COLORS[kingdoms.length % KINGDOM_COLORS.length];
-    const kingdom: Kingdom = { id: nextKingdomId++, wood: 0, color, baseX: x, baseY: y };
+    const kingdom: Kingdom = { 
+      id: nextKingdomId++, 
+      wood: 0, 
+      color, 
+      baseX: x, 
+      baseY: y,
+      buildings: [{ x, y }], // Start with a Town Center
+      maxPopulation: 5
+    };
     kingdoms.push(kingdom);
 
     for (let i = 0; i < 5; i++) {
@@ -106,6 +111,7 @@ self.onmessage = (event) => {
 function gameTick() {
   if (isPaused) return;
 
+  // 1. Tree Regrowth
   for (let i = regrowQueue.length - 1; i >= 0; i--) {
     regrowQueue[i].timer -= 1;
     if (regrowQueue[i].timer <= 0) {
@@ -116,6 +122,41 @@ function gameTick() {
     }
   }
 
+  // 2. Kingdom Logic (Building & Population)
+  for (let k of kingdoms) {
+    const currentPopulation = units.filter(u => u.kingdomId === k.id).length;
+
+    // Build a new house if they have enough wood and space
+    if (k.wood >= 50 && k.maxPopulation < 30) {
+      k.wood -= 50;
+      k.maxPopulation += 5;
+      
+      // Place house near the base
+      let buildX = k.baseX + Math.floor(Math.random() * 10) - 5;
+      let buildY = k.baseY + Math.floor(Math.random() * 10) - 5;
+      
+      // Ensure valid terrain
+      if (buildX >= 0 && buildX < mapSize && buildY >= 0 && buildY < mapSize) {
+          k.buildings.push({ x: buildX, y: buildY });
+      }
+    }
+
+    // Spawn new units if below max population
+    if (currentPopulation < k.maxPopulation) {
+      // Spawn at a random building
+      const spawnBuilding = k.buildings[Math.floor(Math.random() * k.buildings.length)];
+      units.push({
+        id: nextUnitId++, 
+        x: spawnBuilding.x, 
+        y: spawnBuilding.y, 
+        kingdomId: k.id, 
+        color: k.color,
+        state: 'IDLE', path: [], targetTree: null, chopTimer: 0
+      });
+    }
+  }
+
+  // 3. Unit Logic
   for (let u of units) {
     if (u.state === 'IDLE') {
       const kingdom = kingdoms.find(k => k.id === u.kingdomId);
